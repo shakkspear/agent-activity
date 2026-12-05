@@ -196,6 +196,20 @@ enum AdapterTests {
     expect(
       delegate.providers.count == 4 && delegate.item.menu != nil, "Four sources enabled in the menu"
     )
+    expect(delegate.pinned && !delegate.locked, "Initial window settings")
+    delegate.toggleLock()
+    delegate.togglePin()
+    expect(
+      delegate.locked && !delegate.pinned && panel.ignoresMouseEvents && panel.level == .normal,
+      "Locked normal panel")
+    let reopened = AppDelegate(defaults: preferences)
+    expect(reopened.locked && !reopened.pinned, "Reopen restores both preferences")
+    delegate.togglePin()
+    expect(panel.level == .floating && panel.ignoresMouseEvents, "Locked floating panel")
+    delegate.toggleLock()
+    expect(!panel.ignoresMouseEvents && panel.level == .floating, "Unlocked floating panel")
+    delegate.togglePin()
+    expect(!panel.ignoresMouseEvents && panel.level == .normal, "Unlocked normal panel")
     delegate.pause()
     expect(preferences.bool(forKey: "paused"), "Pause automatic opening")
     delegate.show()
@@ -217,6 +231,16 @@ enum AdapterTests {
     let temp = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try files.createDirectory(at: temp, withIntermediateDirectories: true)
     defer { try? files.removeItem(at: temp) }
+    let models = [
+      "claude-haiku-5-5": "Claude Haiku 5.5", "claude-opus-5-5": "Claude Opus 5.5",
+      "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-fable-5-2": "Claude Fable 5.2",
+      "claude-3-5-sonnet-20241022": "Claude 3.5 Sonnet 20241022",
+      "gpt-6.2": "GPT-6.2", "gpt-6-2-astra": "GPT-6.2 Astra",
+      "gemini-2-5-flash": "Gemini 2.5 Flash",
+      "claude-sonnet-4-20250514": "Claude Sonnet 4 20250514",
+      "gemini-4-hydrogen-low": "Gemini 4 Hydrogen Low",
+    ]
+    for (id, name) in models { expect(modelDisplayName(id) == name, "Model label " + name) }
     runNativeAdapters()
     runBackgroundTask()
     try runCursor(temp)

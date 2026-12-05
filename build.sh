@@ -5,13 +5,13 @@ cd "$(dirname "$0")"
 # Sign outside cloud-synced source folders, which can add Finder metadata during a build.
 stage="$(mktemp -d)"
 trap 'find "$stage" -depth -delete' EXIT
-app="$stage/Agent Activity Open.app"
-destination="build/Agent Activity Open.app"
-owner="${ACTIVITY_BUNDLE_OWNER:-localpreview}"
+app="$stage/Agent Activity.app"
+destination="build/Agent Activity.app"
+owner="${ACTIVITY_BUNDLE_OWNER:-shakkspear}"
 [[ "$owner" =~ ^[A-Za-z0-9-]+$ ]] || { echo 'Invalid bundle owner' >&2; exit 2; }
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build
-swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos26.0" Sources/*.swift -o "$app/Contents/MacOS/ActivityOpen"
+swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos26.0" Sources/*.swift -o "$app/Contents/MacOS/AgentActivity"
 ditto --norsrc --noextattr Resources "$app/Contents/Resources"
 cp -X Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.${owner}.agent-activity" "$app/Contents/Info.plist"

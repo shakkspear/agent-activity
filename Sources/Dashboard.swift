@@ -157,7 +157,7 @@ struct BoardView: View {
             Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).frame(
               width: 24, height: 24)
           }.accessibilityLabel(tr("board.close"))
-        }.buttonStyle(.plain).padding(.horizontal, 20).frame(
+        }.buttonStyle(.plain).padding(.leading, 20).padding(.trailing, 50).frame(
           height: narrow ? 56 : geo.size.height < 325 ? 44 : 55)
         if board.cards.isEmpty {
           Label(tr("board.waitDetail"), systemImage: "clock").font(.system(size: 14))
@@ -350,10 +350,14 @@ private struct ActivityCard: View {
           (highContrast ? 0.98 : 0.89) - (highContrast ? 0.13 : 0.27) * Double(min(11, i)) / 11)
     return HStack(alignment: .firstTextBaseline, spacing: 5) {
       if current && card.running && !row.done {
-        if reduceAnimations {
-          Circle().fill(mint).frame(width: 5, height: 5)
-        } else {
-          ActivityDot().frame(width: 7, height: 7)
+        Group {
+          if reduceAnimations {
+            Circle().fill(mint).frame(width: 5, height: 5)
+          } else {
+            ActivityDot().frame(width: 7, height: 7)
+          }
+        }.alignmentGuide(.firstTextBaseline) { d in
+          d.height / 2 + NSFont.systemFont(ofSize: bodySize + 2, weight: .semibold).capHeight / 2
         }
       }
       flowText(row, current: current)

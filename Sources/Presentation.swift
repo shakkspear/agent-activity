@@ -38,6 +38,21 @@ func modelDisplayName(_ id: String) -> String {
   var parts = raw.split(whereSeparator: { $0 == "-" || $0 == "_" || $0.isWhitespace }).map {
     $0.prefix(1).uppercased() + $0.dropFirst()
   }
+  let families = ["gpt", "haiku", "opus", "sonnet", "fable", "gemini", "claude"]
+  if let family = parts.indices.first(where: {
+    families.contains(parts[$0].lowercased()) && $0 + 2 < parts.count
+      && parts[$0 + 1].first?.isNumber == true
+  }),
+    parts.count > family + 2
+  {
+    let major = parts[family + 1]
+    let minor = parts[family + 2]
+    if major.count <= 2 && minor.count <= 2 && major.allSatisfy(\.isNumber)
+      && minor.allSatisfy(\.isNumber)
+    {
+      parts.replaceSubrange(family + 1...family + 2, with: [major + "." + minor])
+    }
+  }
   if parts.first?.lowercased() == "gpt" {
     parts[0] = "GPT"
     if parts.count > 1, parts[1].first?.isNumber == true {

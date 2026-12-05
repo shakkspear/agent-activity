@@ -1,4 +1,4 @@
-"app.title" = "智能體活動 · 開源版";
+"app.title" = "Agent Activity";
 "board.wait" = "等待派單";
 "board.waitDetail" = "等待本機工作階段";
 "board.close" = "關閉活動窗口";
@@ -119,5 +119,12 @@
 "menu.protocol" = "通用事件協定";
 "menu.quiet" = "Claude 僅顯示工具活動";
 "menu.login" = "登入時啟動";
-"menu.quit" = "結束開源版";
+"menu.quit" = "結束 Agent Activity";
 "menu.images" = "讀取專案目錄中的縮圖";
+"menu.lock" = "鎖定浮窗";
+"menu.unlock" = "解鎖浮窗";
+"menu.pin" = "置頂";
+"menu.about" = "關於 Agent Activity";
+"menu.shortcutBusy" = "快捷鍵已被佔用";
+"lock.hint" = "停留後點鎖解鎖，或按 ⌃⌥J。";
+"lock.hintMenu" = "停留後點鎖解鎖，也可從選單列解鎖。";

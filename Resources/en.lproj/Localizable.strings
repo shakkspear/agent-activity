@@ -1,4 +1,4 @@
-"app.title" = "Agent Activity Open";
+"app.title" = "Agent Activity";
 "board.wait" = "Waiting";
 "board.waitDetail" = "Waiting for a local session";
 "board.close" = "Close activity window";
@@ -124,5 +124,12 @@
 "menu.protocol" = "Live protocol";
 "menu.quiet" = "Claude: tool activity only";
 "menu.login" = "Open at login";
-"menu.quit" = "Quit Agent Activity Open";
+"menu.quit" = "Quit Agent Activity";
 "menu.images" = "Load thumbnails from project folders";
+"menu.lock" = "Lock panel";
+"menu.unlock" = "Unlock panel";
+"menu.pin" = "Keep on top";
+"menu.about" = "About Agent Activity";
+"menu.shortcutBusy" = "Shortcut in use";
+"lock.hint" = "Hover over the lock to unlock, or press ⌃⌥J.";
+"lock.hintMenu" = "Hover for the unlock badge, or unlock from the menu bar.";

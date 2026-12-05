@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let worker = DispatchQueue(label: "activity.file-reader", qos: .utility)
   var panel: PassivePanel!, item: NSStatusItem!, timer: Timer?
   var busy = false, revision = 0, forceNext = false, seen = Set<String>(), hadWork = false
+  private var hover: LockedHover?, shortcut: LockShortcut?
+  var locked: Bool { defaults.bool(forKey: "locked") }
+  var pinned: Bool { defaults.object(forKey: "keepOnTop") as? Bool ?? true }
   let frameKey = option("--frame-key") ?? "OpenActivityFrame"
   let defaults: UserDefaults
   init(defaults: UserDefaults = .standard, monitor: Monitor = Monitor()) {
@@ -37,8 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       backing: .buffered, defer: false)
     panel.appearance = NSAppearance(named: .darkAqua)
     panel.title = tr("app.title")
-    panel.level = .floating
-    panel.isFloatingPanel = true
+    applyLevel()
+    panel.becomesKeyOnlyIfNeeded = true
     panel.hidesOnDeactivate = false
     panel.collectionBehavior = [
       .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
@@ -49,13 +52,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.isReleasedWhenClosed = false
     panel.hasShadow = true
     panel.delegate = self
-    panel.contentView = Surface(board: board)
+    let surface = Surface(board: board)
+    panel.contentView = surface
+    surface.installLock(target: self, action: #selector(toggleLock))
+    hover = LockedHover(panel: panel, target: self, action: #selector(toggleLock))
+    panel.ignoresMouseEvents = locked
+    shortcut = LockShortcut { [weak self] in self?.toggleLock() }
+    panel.contextMenu = { [weak self] in self?.item.menu?.copy() as? NSMenu }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
     NotificationCenter.default.addObserver(
       self, selector: #selector(rehome), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
-    board.close = { [weak self] in self?.panel.orderOut(nil) }
+    board.close = { [weak self] in self?.hide() }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "waveform.path.ecg", accessibilityDescription: tr("app.title"))
@@ -88,9 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if self.board.cards != frame.cards { self.board.cards = frame.cards }
         if self.board.status != frame.status { self.board.status = frame.status }
         if !frame.activity.subtracting(self.seen).isEmpty && !self.defaults.bool(forKey: "paused") {
-          self.panel.orderFrontRegardless()
+          self.show()
         }
-        if self.hadWork && !frame.hasWork { self.panel.orderOut(nil) }
+        if self.hadWork && !frame.hasWork { self.hide() }
         self.seen = frame.activity
         self.hadWork = frame.hasWork
       }
@@ -108,6 +117,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     add(tr("menu.show"), #selector(show))
     add(tr("menu.hide"), #selector(hide))
+    let lockItem = add(tr(locked ? "menu.unlock" : "menu.lock"), #selector(toggleLock))
+    if shortcut != nil {
+      lockItem.title += "  ⌃⌥J"
+    } else {
+      lockItem.toolTip = tr("menu.shortcutBusy")
+    }
+    add(tr("menu.pin"), #selector(togglePin), pinned)
     add(tr("menu.pause"), #selector(pause), defaults.bool(forKey: "paused"))
     menu.addItem(.separator())
     for p in Provider.allCases {
@@ -120,11 +136,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     menu.addItem(.separator())
     add(tr("menu.images"), #selector(images), defaults.bool(forKey: "externalImages"))
     add(tr("menu.login"), #selector(login), SMAppService.mainApp.status == .enabled)
+    add(tr("menu.about"), #selector(about))
     add(tr("menu.quit"), #selector(quit))
     item.menu = menu
   }
-  @objc func show() { panel.orderFrontRegardless() }
-  @objc func hide() { panel.orderOut(nil) }
+  private func applyLevel() {
+    panel.isFloatingPanel = pinned
+    panel.level = pinned ? .floating : .normal
+  }
+  @objc func toggleLock() {
+    defaults.set(!locked, forKey: "locked")
+    panel.ignoresMouseEvents = locked
+    let surface = panel.contentView as? Surface
+    if locked && panel.isVisible && !defaults.bool(forKey: "lockHintSeen") {
+      surface?.hint(tr(shortcut == nil ? "lock.hintMenu" : "lock.hint"))
+      defaults.set(true, forKey: "lockHintSeen")
+    } else {
+      surface?.clearHint()
+    }
+    (panel.contentView as? Surface)?.displayLock(
+      !locked && panel.frame.contains(NSEvent.mouseLocation))
+    if locked { hover?.start() } else { hover?.stop() }
+    rebuildMenu()
+  }
+  @objc func togglePin() {
+    hover?.stop()
+    defaults.set(!pinned, forKey: "keepOnTop")
+    applyLevel()
+    if locked { hover?.start() }
+    rebuildMenu()
+  }
+  @objc func show() {
+    if pinned { panel.orderFrontRegardless() } else { panel.orderFront(nil) }
+    if locked { hover?.start() }
+  }
+  @objc func hide() {
+    hover?.stop()
+    panel.orderOut(nil)
+  }
+  @objc func about() {
+    NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Agent Activity"])
+  }
   @objc func quit() { NSApp.terminate(nil) }
   @objc func pause() {
     defaults.set(!defaults.bool(forKey: "paused"), forKey: "paused")
@@ -192,12 +244,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func windowDidResize(_ note: Notification) { saveFrame() }
 
   func applicationWillTerminate(_ note: Notification) {
+    hover?.stop()
+    shortcut = nil
     timer?.invalidate()
     saveFrame()
   }
 }
 #if !APP_TEST
-  @main struct ActivityOpen {
+  @main struct AgentActivity {
     static func main() {
       let app = NSApplication.shared
       let delegate = AppDelegate()

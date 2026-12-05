@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.6.0
+
+First public source release for macOS 26 and later.
+
+- Discover local Codex, Claude Code, Gemini CLI and Antigravity sessions, or display jobs from the versioned local event protocol.
+- Follow tool activity, token usage, subagents, thumbnail previews and idle warnings in a native glass panel.
+- Lock the panel to pass pointer input through. Unlock with the hover badge, Control–Option–J or the menu bar. Right-click the unlocked panel for the same menu.
+- Switch Keep on top independently. Both preferences persist after quitting.
+- Display dotted model versions, extract the Gemini request title, and align the current-action indicator to the first line of text.

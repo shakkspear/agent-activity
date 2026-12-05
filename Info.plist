@@ -5,11 +5,11 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Agent Activity Open</string>
+	<string>Agent Activity</string>
 	<key>CFBundleExecutable</key>
-	<string>ActivityOpen</string>
+	<string>AgentActivity</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.__GITHUB_USER__.agent-activity</string>
+	<string>io.github.shakkspear.agent-activity</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -17,11 +17,11 @@
 		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>Agent Activity Open</string>
+	<string>Agent Activity</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>0.6.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>

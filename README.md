@@ -1,4 +1,6 @@
-# Agent Activity Open
+# Agent Activity
+
+<kbd>v0.6.0</kbd> · [Changelog](CHANGELOG.md)
 
 [简体中文](README.zh-CN.md) · [Event protocol](PROTOCOL.md) · [MIT license](LICENSE)
 
@@ -28,8 +30,8 @@ Requires **macOS 26 or later** for AppKit’s native glass, and Xcode or Command
 ./build.sh
 ./test.sh
 mkdir -p "$HOME/Applications"
-ditto --norsrc --noextattr "build/Agent Activity Open.app" "$HOME/Applications/Agent Activity Open.app"
-open -g "$HOME/Applications/Agent Activity Open.app"
+ditto --norsrc --noextattr "build/Agent Activity.app" "$HOME/Applications/Agent Activity.app"
+open -g "$HOME/Applications/Agent Activity.app"
 ```
 
 The script produces an ad-hoc signed app. This source distribution has no notarized binary. If Gatekeeper blocks the first attempt, verify the source and build. For a build you trust, open **System Settings → Privacy & Security → Open Anyway**, then confirm **Open**. [Apple’s Gatekeeper instructions](https://support.apple.com/en-us/102445)
@@ -39,6 +41,12 @@ The script produces an ad-hoc signed app. This source distribution has no notari
 Click the waveform icon to show or hide the panel, pause automatic opening, choose sources, include ordinary Claude chats, or turn on **Open at Login**. All four sources start enabled. Login is opt-in. Closing the panel hides it for the current activity. A new turn can open it again. Choose **Quit** to stop monitoring.
 
 A session with no new event for three minutes gets an amber warning, and at eight minutes the warning turns red. After fifteen minutes of silence it is marked quiet. Once the last active session finishes or goes quiet, a five-second summary appears and the panel closes. The menu icon stays available.
+
+## Locking and window level
+
+Hover over the upper-right lock and click it to let clicks, scrolling and drags go through the panel. To unlock, hover over the panel for about half a second and click the small lock badge, press **Control–Option–J (⌃⌥J)** in any app, or choose **Unlock panel** in the menu bar. The unlocked panel also offers the same menu on right-click.
+
+**Keep on top** is enabled initially. Turn it off to let ordinary windows cover the panel. Automatic opening keeps keyboard focus in your current app. Locking and window level are remembered independently.
 
 ## Local sources
 
@@ -54,7 +62,7 @@ For a custom location, set `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `ACTIVITY_GEMINI_H
 
 ```sh
 AGENT_ACTIVITY_LIVE_DIR="$PWD/sample-feed" \
-  "$HOME/Applications/Agent Activity Open.app/Contents/MacOS/ActivityOpen"
+  "$HOME/Applications/Agent Activity.app/Contents/MacOS/AgentActivity"
 ```
 
 ## Privacy
@@ -65,12 +73,14 @@ The default thumbnail scope is the source and temporary directories. To display 
 
 ## FAQ
 
+**How do I recover a locked or covered panel?** Open the waveform menu, choose **Unlock panel**, and use **Show activity** if needed. If another app has registered ⌃⌥J, the menu and the hover badge still work. For the release and build number, choose **About Agent Activity**.
+
 **Why is the menu visible but the panel empty?** Start a new session in an enabled source. The reader discovers newly written files within a few seconds. For a text-only Claude session, disable the tools-only filter. Tools that do not write supported transcripts can use the event protocol.
 
 **What does a dash in the token counter mean?** The producer has not reported a total. The breakdown indicates partial coverage when a child lacks usage or only part of a large transcript was parsed. Counts follow each provider’s reporting and are unsuitable as an invoice.
 
 **Can I try it without spending tokens?** With the executable pointed at `sample-feed` as above, run `python3 Tests/demo.py sample-feed running` in a second terminal. Try `children`, `warning`, `critical`, `failure` or `summary` to see the other states. Use a dedicated demo directory.
 
-**How do I uninstall?** Switch off Open at Login if enabled, choose Quit and move Agent Activity Open.app to the Trash. Your CLI transcripts stay with their original tools.
+**How do I uninstall?** Switch off Open at Login if enabled, choose Quit and move Agent Activity.app to the Trash. Your CLI transcripts stay with their original tools.
 
-For maintainers preparing a release, replace `__COPYRIGHT_HOLDER__` in the license and `__GITHUB_USER__` in the bundle identifier template. Set `ACTIVITY_BUNDLE_OWNER` to the final DNS-safe owner when building. Local test builds use `localpreview`.
+Builds use the bundle identifier `io.github.shakkspear.agent-activity`. If you ship a fork, set `ACTIVITY_BUNDLE_OWNER` to your own DNS-safe name when building.
