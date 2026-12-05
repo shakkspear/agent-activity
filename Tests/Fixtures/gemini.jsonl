@@ -1,0 +1,8 @@
+{"sessionId":"sample-chat"}
+{"id":"q","type":"user","content":[{"text":"Read buoy notes"}]}
+{"id":"a","type":"gemini","model":"sample-flash","tokens":{"total":19},"toolCalls":[{"name":"read_file","id":"read","args":{"file_path":"buoy.md"},"status":"success"}]}
+{"$patch":{"updates":[{"id":"a","toolCalls":[{"id":"read","result":[{"text":"Near shore"}]}]}]}}
+{"id":"b","type":"gemini","model":"sample-flash","content":[{"text":"Old answer"}],"tokens":{"total":25}}
+{"$rewindTo":"b"}
+{"id":"c","type":"gemini","model":"sample-flash","content":[{"text":"Reviewed"}],"tokens":{"total":7}}
+{"$set":{"lastUpdated":"2025-01-02T00:00:00Z"}}

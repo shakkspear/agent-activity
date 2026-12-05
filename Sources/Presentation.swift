@@ -1,0 +1,74 @@
+import Foundation
+
+enum UIStrings {
+  static let language: String = {
+    let requested =
+      (UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first
+      ?? Locale.preferredLanguages.first ?? "en").lowercased().replacingOccurrences(
+        of: "_", with: "-")
+    guard requested == "zh" || requested.hasPrefix("zh-") else { return "en" }
+    return ["hant", "hk", "tw", "mo"].contains(
+      where: requested.components(separatedBy: "-").contains) ? "zh-Hant" : "zh-Hans"
+  }()
+  static let bundle: Bundle = {
+    let base =
+      ProcessInfo.processInfo.environment["ACTIVITY_RESOURCES"].map { URL(fileURLWithPath: $0) }
+      ?? Bundle.main.resourceURL!
+    return Bundle(url: base.appendingPathComponent(language + ".lproj")) ?? .main
+  }()
+}
+
+func tr(_ key: String, _ values: CVarArg...) -> String {
+  let singularKeys: Set<String> = [
+    "flow.matches", "flow.results", "flow.lines", "sub.count", "sub.summary",
+  ]
+  let localizedKey =
+    UIStrings.language == "en" && singularKeys.contains(key) && (values.first as? Int) == 1
+    ? key + ".one" : key
+  let pattern = UIStrings.bundle.localizedString(
+    forKey: localizedKey, value: key, table: "Localizable")
+  return values.isEmpty
+    ? pattern
+    : String(format: pattern, locale: Locale(identifier: "en_US_POSIX"), arguments: values)
+}
+
+func modelDisplayName(_ id: String) -> String {
+  let raw = id.trimmingCharacters(in: .whitespacesAndNewlines)
+  if raw.isEmpty { return tr("model.unknown") }
+  var parts = raw.split(whereSeparator: { $0 == "-" || $0 == "_" || $0.isWhitespace }).map {
+    $0.prefix(1).uppercased() + $0.dropFirst()
+  }
+  if parts.first?.lowercased() == "gpt" {
+    parts[0] = "GPT"
+    if parts.count > 1, parts[1].first?.isNumber == true {
+      let version = parts.remove(at: 1)
+      parts[0] += "-" + version
+    }
+  }
+  return parts.joined(separator: " ")
+}
+
+func tokenDisplay(_ raw: Int?) -> String {
+  guard let n = raw, n >= 0 else { return tr("token.count", "—") }
+  func compact(_ scale: Int, _ digits: Int, _ suffix: String) -> String {
+    let factor = digits == 1 ? 10 : 100
+    let step = scale / factor
+    let rounded = n / step + (n % step >= step / 2 ? 1 : 0)
+    let fraction = rounded % factor
+    var result = String(rounded / factor)
+    if fraction > 0 {
+      var tail = String(format: "%0*d", digits, fraction)
+      if tail.hasSuffix("0") { tail.removeLast() }
+      result += "." + tail
+    }
+    return result + suffix
+  }
+  let number: String
+  switch n {
+  case ..<1_000: number = String(n)
+  case ..<999_950: number = compact(1_000, 1, "k")
+  case ..<999_995_000: number = compact(1_000_000, 2, "M")
+  default: number = compact(1_000_000_000, 2, "B")
+  }
+  return tr("token.count", number)
+}

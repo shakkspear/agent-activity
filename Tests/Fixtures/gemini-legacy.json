@@ -1,0 +1,1 @@
+{"sessionId":"older-sample","messages":[{"id":"request","type":"user","content":"Check the scale"},{"id":"reply","type":"gemini","content":"Checked","tokens":{"total":9}}]}

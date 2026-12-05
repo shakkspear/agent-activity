@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"sample-session","agentId":"reader","isSidechain":true,"message":{"content":"Check the units"}}
+{"type":"assistant","sessionId":"sample-session","agentId":"reader","message":{"id":"child-reply","content":[{"type":"text","text":"Meters."}],"usage":{"output_tokens":3},"stop_reason":"end_turn"}}

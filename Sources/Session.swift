@@ -1,0 +1,117 @@
+import Foundation
+
+typealias Object = [String: Any]
+enum JobStatus: String { case running, done, failed, quiet }
+enum StallLevel: Int { case normal, warning, critical }
+enum Provider: String, CaseIterable {
+  case codex = "Codex"
+  case claude = "Claude"
+  case gemini = "Gemini"
+  case live = "Protocol"
+}
+struct ChildLink {
+  let job: JobLiveState
+  var name: String { job.briefTitle.isEmpty ? tr("sub.child") : job.briefTitle }
+  var finishedAt: Double? { job.endedAt }
+}
+func textContent(_ value: Any?) -> String {
+  if let text = value as? String { return text }
+  if let parts = value as? [Object] {
+    return parts.compactMap { $0["text"] as? String }.joined(separator: " ")
+  }
+  return ""
+}
+func number(_ value: Any?) -> Int? {
+  guard let n = value as? Int, n >= 0, n <= Int.max / 1024 else { return nil }
+  return n
+}
+func timestamp(_ value: Any?, _ fallback: Double) -> Double {
+  let t = (value as? Double) ?? stamp(value as? String)?.timeIntervalSince1970 ?? fallback
+  return t.isFinite && t > 0 ? min(t, Date().timeIntervalSince1970 + 1) : fallback
+}
+final class JobLiveState {
+  var jobID: String
+  let provider: Provider
+  var source: String, tier = "", model = "", account = "", briefTitle = "", nickname = "",
+    parent = "", effort = ""
+  var status: JobStatus = .running
+  var startedAt: Double, updated: Double, endedAt: Double?, failReason: String?
+  var flow = ActivityFlow()
+  var preview = (path: "", modified: 0.0)
+  var total: Int?, usage: [String: Int] = [:], partial = false
+  var backgroundTasks = Set<String>()
+  var toolSeen = false, meaningful = false, turn = 0
+  var children: [ChildLink] = [], claims: [String: String] = [:]
+  var cwd = "", imageRequest: URL?
+  var currentAction: String { flow.rows.last?.text ?? tr("job.thinking") }
+  var reportedTokens: Int? {
+    total ?? (usage.isEmpty ? nil : usage.values.reduce(0) { a, b in min(Int.max / 1024, a + b) })
+  }
+  var descendants: [ChildLink] { children.flatMap { [$0] + $0.job.descendants } }
+  var isUltra: Bool { ["high", "xhigh", "max", "ultra"].contains(effort.lowercased()) }
+  init(_ key: String, _ provider: Provider, _ time: Double) {
+    jobID = key
+    self.provider = provider
+    source = provider.rawValue
+    startedAt = time
+    updated = time
+  }
+  func event(_ t: Double) {
+    if !meaningful {
+      startedAt = t
+      updated = t
+    }
+    if status == .quiet {
+      status = .running
+      endedAt = nil
+    }
+    meaningful = true
+    updated = max(updated, t)
+  }
+  func begin(_ t: Double, _ title: String = "") {
+    turn += 1
+    startedAt = t
+    updated = t
+    meaningful = true
+    endedAt = nil
+    failReason = nil
+    status = .running
+    if briefTitle.isEmpty && !title.isEmpty { briefTitle = singleLineTrim(title, limit: 110) }
+  }
+  func finish(_ result: JobStatus, _ t: Double) {
+    status = result
+    endedAt = t
+    updated = t
+  }
+  func stallLevel(now: Double) -> StallLevel {
+    guard status == .running else { return .normal }
+    return now - updated >= 480 ? .critical : now - updated >= 180 ? .warning : .normal
+  }
+  func stallBadge(now: Double) -> String? {
+    let level = stallLevel(now: now)
+    guard level != .normal else { return nil }
+    return tr(
+      level == .critical ? "stall.red" : "stall.warn",
+      formatStallDuration(Int(max(0, now - updated))))
+  }
+  func elapsedSeconds(now: Double) -> Int { Int(max(0, (endedAt ?? now) - startedAt)) }
+  func tool(
+    _ id: String, _ name: String, _ args: Any?, _ time: Double, done: Bool = false,
+    failed: Bool = false
+  ) {
+    if let args = args as? Object { recordImage(tool: name, args: args) }
+    toolSeen = true
+    var row = toolRow(name, args, id, time)
+    row.done = done
+    row.failed = failed
+    flow.put(row)
+  }
+  func result(_ id: String, _ value: Any?, _ time: Double, failed: Bool = false) {
+    guard var r = flow.rows.first(where: { $0.id == id }) else { return }
+    outputFacts(value, &r)
+    r.done = true
+    r.failed = r.failed || failed
+    if let start = r.time, r.seconds == nil { r.seconds = max(0, time - start) }
+    flow.put(r)
+  }
+}

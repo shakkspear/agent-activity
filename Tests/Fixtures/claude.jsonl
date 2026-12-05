@@ -1,0 +1,4 @@
+{"type":"user","sessionId":"sample-session","message":{"content":"Read the chart legend"}}
+{"type":"assistant","sessionId":"sample-session","message":{"id":"message-a","model":"sample-reader","usage":{"input_tokens":5,"cache_read_input_tokens":8,"output_tokens":3},"content":[{"type":"tool_use","id":"read-a","name":"Read","input":{"file_path":"legend.md"}}]}}
+{"type":"assistant","sessionId":"sample-session","message":{"id":"message-a","usage":{"input_tokens":5,"cache_read_input_tokens":8,"output_tokens":3},"content":[]}}
+{"type":"user","sessionId":"sample-session","message":{"content":[{"type":"tool_result","tool_use_id":"read-a","content":"Three levels"}]}}
