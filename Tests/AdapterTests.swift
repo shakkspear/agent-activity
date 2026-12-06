@@ -135,6 +135,10 @@ enum AdapterTests {
       "Three- and eight-minute boundaries")
     expect(card?.tokens == tokenDisplay(150), "Parent and child token breakdown")
     expect(localFile(root, "../other.png") == nil, "External thumbnail traversal rejected")
+    var longSummary = DisplayOptions()
+    longSummary.linger = 12
+    let longer = Monitor(paths)
+    _ = longer.poll(now: now, enabled: [.live], toolsOnly: true, options: longSummary)
     for key in rows.keys {
       rows[key]?["status"] = key == "tides" ? "failed" : "done"
       rows[key]?["ended_at"] = now + 1
@@ -146,6 +150,14 @@ enum AdapterTests {
     expect(
       !monitor.poll(now: now + 6.1, enabled: [.live], toolsOnly: true).hasWork,
       "Summary closes after five seconds")
+    _ = longer.poll(now: now + 1, enabled: [.live], toolsOnly: true, options: longSummary)
+    expect(
+      longer.poll(now: now + 9, enabled: [.live], toolsOnly: true, options: longSummary).hasWork,
+      "Custom summary remains visible after default timeout")
+    expect(
+      !longer.poll(now: now + 13.1, enabled: [.live], toolsOnly: true, options: longSummary)
+        .hasWork,
+      "Custom summary ends at configured timeout")
     expect(
       !monitor.poll(now: now, enabled: [], toolsOnly: true).hasWork, "Source switch takes effect")
     let sid = "00000000-1111-4000-8000-000000000000"
@@ -194,7 +206,8 @@ enum AdapterTests {
     defer { NSStatusBar.system.removeStatusItem(delegate.item) }
     delegate.rebuildMenu()
     expect(
-      delegate.providers.count == 4 && delegate.item.menu != nil, "Four sources enabled in the menu"
+      delegate.providers.count == 4 && !delegate.commands.items.isEmpty,
+      "Four sources enabled in the menu"
     )
     expect(delegate.pinned && !delegate.locked, "Initial window settings")
     delegate.toggleLock()
@@ -216,13 +229,41 @@ enum AdapterTests {
     expect(panel.isVisible && !panel.isKeyWindow, "Menu show preserves keyboard focus")
     delegate.hide()
     expect(!panel.isVisible, "Menu hide keeps the status item")
-    let switchItem = delegate.item.menu!.items.first {
+    let switchItem = delegate.commands.items.first {
       $0.representedObject as? String == Provider.codex.rawValue
     }!
     delegate.toggleSource(switchItem)
     expect(
       !delegate.providers.contains(.codex) && delegate.providers.count == 3,
       "Menu source switch persisted")
+    delegate.setDial(.yellow, 10)
+    expect(
+      delegate.board.options.yellow == 10 && delegate.board.options.red == 11,
+      "Raising amber preserves warning order")
+    delegate.setDial(.red, 5)
+    expect(
+      delegate.board.options.red == 5 && delegate.board.options.yellow == 4,
+      "Lowering red preserves warning order")
+    delegate.setDial(.typeSize, 99)
+    expect(DisplayOptions(preferences).typeSize == 20, "Reading size clamped and persisted")
+    delegate.setDial(.rows, 3)
+    delegate.updateFlag("wavesOff")
+    expect(
+      !DisplayOptions(preferences).waves && delegate.board.options.rows == 3,
+      "Action limit and motion option persist")
+    let sample = JobLiveState("sample", .codex, now - 250)
+    expect(
+      sample.stallLevel(now: now, options: delegate.board.options) == .warning,
+      "New idle thresholds apply to a running job")
+    delegate.preview()
+    expect(
+      delegate.board.cards.count == 2 && delegate.board.cards[0].flow.count == 12,
+      "Preview shows two synthetic jobs and a full history")
+    expect(!panel.isKeyWindow, "Preview preserves keyboard focus")
+    delegate.resetSettings()
+    expect(
+      delegate.board.options == DisplayOptions() && delegate.providers.count == 4 && delegate.pinned
+        && !delegate.locked, "Restore defaults resets panel and source settings")
     delegate.quiet()
     expect(preferences.bool(forKey: "showChat"), "Menu changes Claude tools-only policy")
   }

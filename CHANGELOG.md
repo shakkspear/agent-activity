@@ -9,3 +9,6 @@ First public source release for macOS 26 and later.
 - Lock the panel to pass pointer input through. Unlock with the hover badge, Control–Option–J or the menu bar. Right-click the unlocked panel for the same menu.
 - Switch Keep on top independently. Both preferences persist after quitting.
 - Display dotted model versions, extract the Gemini request title, and align the current-action indicator to the first line of text.
+
+- Adjust appearance, activity history, alert timing, sources and language in a live menu bar settings panel. Preview sample jobs locally and restore defaults.
+- Refresh the bilingual gallery with Retina region captures on synthetic nautical charts.

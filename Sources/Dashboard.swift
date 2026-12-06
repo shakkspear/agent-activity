@@ -7,7 +7,7 @@ struct ChildRow: Identifiable, Equatable {
   let status: JobStatus
   let warning: StallLevel
   let collapsed: Bool
-  init(_ c: ChildLink, _ now: Double) {
+  init(_ c: ChildLink, _ now: Double, _ options: DisplayOptions) {
     let j = c.job
     id = j.jobID
     name = j.nickname.isEmpty ? c.name : j.nickname + " · " + c.name
@@ -18,7 +18,7 @@ struct ChildRow: Identifiable, Equatable {
       : (j.status == .failed
         ? tr("job.error") : j.status == .quiet ? tr("job.quiet") : tr("job.done"))
     status = j.status
-    warning = j.stallLevel(now: now)
+    warning = j.stallLevel(now: now, options: options)
     collapsed = j.status != .running && now - (c.finishedAt ?? now) > 4
   }
 }
@@ -31,7 +31,7 @@ struct Card: Identifiable, Equatable {
   let flow: [FlowLine], children: [ChildRow], breakdown: String, childStall: Bool,
     childWarning: StallLevel, failed: Bool
   let warning: StallLevel
-  init(_ j: JobLiveState, _ now: Double) {
+  init(_ j: JobLiveState, _ now: Double, _ options: DisplayOptions = .init()) {
     id = j.jobID
     source = j.source
     tier = j.tier.uppercased()
@@ -39,7 +39,8 @@ struct Card: Identifiable, Equatable {
     account = j.account
     title = j.briefTitle.isEmpty ? tr("task.untitled") : j.briefTitle
     let activeChild = j.descendants.map(\.job).filter { $0.status == .running }.max {
-      $0.stallLevel(now: now).rawValue < $1.stallLevel(now: now).rawValue
+      $0.stallLevel(now: now, options: options).rawValue
+        < $1.stallLevel(now: now, options: options).rawValue
     }
     isUltra = j.isUltra
     running = j.status == .running || activeChild != nil
@@ -50,16 +51,17 @@ struct Card: Identifiable, Equatable {
     stamp = image.modified
     failed = j.status == .failed
     let displayJob = j.status != .running && j.status != .failed ? activeChild ?? j : j
-    warning = displayJob.stallLevel(now: now)
+    warning = displayJob.stallLevel(now: now, options: options)
     switch displayJob.status {
     case .quiet: action = tr("job.quiet")
     case .done: action = tr("job.done")
     case .failed: action = j.failReason ?? tr("task.failed")
-    case .running: action = displayJob.stallBadge(now: now) ?? displayJob.currentAction
+    case .running:
+      action = displayJob.stallBadge(now: now, options: options) ?? displayJob.currentAction
     }
     elapsed = formatElapsed(j.elapsedSeconds(now: now))
     let nested = j.descendants
-    children = nested.map { ChildRow($0, now) }
+    children = nested.map { ChildRow($0, now, options) }
     childWarning =
       children.contains { $0.warning == .critical }
       ? .critical : children.contains { $0.warning == .warning } ? .warning : .normal
@@ -81,6 +83,8 @@ struct Card: Identifiable, Equatable {
 }
 
 final class Board: ObservableObject {
+  @Published var options = DisplayOptions()
+  @Published var settingsRevision = 0
   @Published var cards: [Card] = []
   @Published var status = tr("board.wait")
   var close: () -> Void = {}
@@ -165,11 +169,13 @@ struct BoardView: View {
         } else {
           HStack(alignment: .top, spacing: 24) {
             ForEach(board.cards[first..<min(board.cards.count, first + count)]) { card in
-              ActivityCard(card: card)
+              ActivityCard(card: card, options: board.options)
             }
           }.padding(.horizontal, 20).padding(.bottom, 13)
         }
-      }.foregroundColor(ink).shadow(color: .black.opacity(0.45), radius: 2, x: 0, y: 1)
+      }.background(
+        RoundedRectangle(cornerRadius: 26).fill(.black.opacity(Double(board.options.shade) / 100))
+      ).foregroundColor(ink).shadow(color: .black.opacity(0.45), radius: 2, x: 0, y: 1)
     }
   }
 }
@@ -180,7 +186,7 @@ private struct ActivityCard: View {
   private var bodySize: CGFloat {
     max(
       scaledBodySize, NSFont.preferredFont(forTextStyle: .body, options: [:]).pointSize,
-      CommandLine.arguments.contains("--qa-large-text") ? 18 : 13)
+      CommandLine.arguments.contains("--qa-large-text") ? 18 : 13) + CGFloat(options.typeSize - 13)
   }
   private var highContrast: Bool {
     contrast == .increased || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
@@ -192,6 +198,7 @@ private struct ActivityCard: View {
   }
 
   let card: Card
+  let options: DisplayOptions
   @State private var expandFinished = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   static let clock: DateFormatter = {
@@ -202,7 +209,9 @@ private struct ActivityCard: View {
   var body: some View {
     GeometryReader { geo in
       let compact = geo.size.height < 255
-      let width = min(200, max(72, geo.size.width * 0.30))
+      let width = min(
+        geo.size.width * 0.62,
+        min(200, max(72, geo.size.width * 0.30)) * CGFloat(options.thumbnail) / 100)
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           Text(card.source).font(.system(size: 16, weight: .semibold))
@@ -215,10 +224,12 @@ private struct ActivityCard: View {
           if card.isUltra {
             Text(tr("tier.ultra")).font(.system(size: 13, weight: .semibold)).foregroundColor(
               violet)
-            UltraWave(moving: card.running).frame(
-              width: min(108, max(48, geo.size.width - 192)), height: 11
-            )
-            .alignmentGuide(.firstTextBaseline) { $0.height - 1 }
+            if options.waves && !reduceAnimations {
+              UltraWave(moving: card.running).frame(
+                width: min(108, max(48, geo.size.width - 192)), height: 11
+              )
+              .alignmentGuide(.firstTextBaseline) { $0.height - 1 }
+            }
           } else {
             Text(card.tier).font(.system(size: 12)).foregroundColor(amber)
           }
@@ -257,7 +268,12 @@ private struct ActivityCard: View {
           Label(card.action, systemImage: "exclamationmark.triangle.fill").font(
             .system(size: 12, weight: .semibold)
           )
-          .foregroundColor(card.failed || card.warning == .critical ? .red : .orange).lineLimit(1)
+          .foregroundColor(
+            card.failed || card.warning == .critical
+              ? Color(red: 1, green: 0.65, blue: 0.60) : Color(red: 1, green: 0.81, blue: 0.48)
+          )
+          .lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
+          .background(.black.opacity(highContrast ? 0.85 : 0.58), in: Capsule())
         }
         ScrollView(.vertical, showsIndicators: true) {
           VStack(alignment: .leading, spacing: compact ? 5 : 8) {
@@ -265,7 +281,8 @@ private struct ActivityCard: View {
             if card.flow.isEmpty && !card.failed && card.warning == .normal {
               Text(card.action).font(.system(size: 15, weight: .semibold)).lineLimit(2)
             }
-            ForEach(Array(card.flow.enumerated()), id: \.element.id) { i, row in
+            ForEach(Array(card.flow.prefix(options.rows).enumerated()), id: \.element.id) {
+              i, row in
               line(row, i)
             }
           }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 7)
