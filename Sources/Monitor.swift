@@ -6,6 +6,7 @@ struct Snapshot {
 }
 final class Monitor {
   let paths: Locations
+  private var lastLanguage = UIStrings.language
   private var cursors = [URL: Cursor](), batch = [String: JobLiveState](), ended: Double?
   private var lastScan = -Double.infinity
   private var watcher: DirectoryChanges?
@@ -13,8 +14,16 @@ final class Monitor {
   init(_ paths: Locations = Locations()) { self.paths = paths }
   func poll(
     now: Double, enabled: Set<Provider>, toolsOnly: Bool, force: Bool = false,
-    externalImages: Bool = false
+    externalImages: Bool = false, options: DisplayOptions = .init()
   ) -> Snapshot {
+    let language = UIStrings.language
+    if lastLanguage != language {
+      cursors.removeAll()
+      batch.removeAll()
+      lastScan = -.infinity
+      ended = nil
+      lastLanguage = language
+    }
     let changed = enabled != previous || toolsOnly != lastClaudeFilter
     if changed {
       batch.removeAll()
@@ -103,7 +112,9 @@ final class Monitor {
     let active = roots.filter {
       $0.status == .running || $0.descendants.contains { $0.job.status == .running }
     }
-    let finished = roots.filter { $0.status != .running && now - ($0.endedAt ?? 0) < 5 }
+    let finished = roots.filter {
+      $0.status != .running && now - ($0.endedAt ?? 0) < Double(options.linger)
+    }
     let keys = Set((active + finished).map { $0.jobID + ":" + String($0.startedAt) })
     for s in active + finished { batch[s.jobID] = s }
     for (id, prior) in batch {
@@ -120,7 +131,7 @@ final class Monitor {
     var status = tr("board.running", active.count)
     if active.isEmpty && !batch.isEmpty {
       if ended == nil { ended = now }
-      let left = 5 - (now - (ended ?? now))
+      let left = Double(options.linger) - (now - (ended ?? now))
       // A few milliseconds of timer jitter should not add a sixth one-second tick.
       if left > 0.05 {
         shown = Array(batch.values)
@@ -140,7 +151,7 @@ final class Monitor {
     }
     let snapshot = Snapshot(
       cards: shown.sorted { ($0.startedAt, $0.jobID) < ($1.startedAt, $1.jobID) }.map {
-        Card($0, now)
+        Card($0, now, options)
       }, status: shown.isEmpty ? tr("board.wait") : status, activity: keys)
     return snapshot
   }

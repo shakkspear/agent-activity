@@ -1,7 +1,15 @@
 import Foundation
 
 enum UIStrings {
-  static let language: String = {
+  static var language: String {
+    if let chosen = UserDefaults.standard.string(forKey: "displayLanguage"),
+      ["zh-Hans", "en"].contains(chosen)
+    {
+      return chosen
+    }
+    return systemLanguage
+  }
+  static let systemLanguage: String = {
     let requested =
       (UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first
       ?? Locale.preferredLanguages.first ?? "en").lowercased().replacingOccurrences(
@@ -10,12 +18,16 @@ enum UIStrings {
     return ["hant", "hk", "tw", "mo"].contains(
       where: requested.components(separatedBy: "-").contains) ? "zh-Hant" : "zh-Hans"
   }()
-  static let bundle: Bundle = {
+  static let bundles: [String: Bundle] = {
     let base =
       ProcessInfo.processInfo.environment["ACTIVITY_RESOURCES"].map { URL(fileURLWithPath: $0) }
       ?? Bundle.main.resourceURL!
-    return Bundle(url: base.appendingPathComponent(language + ".lproj")) ?? .main
+    return Dictionary(
+      uniqueKeysWithValues: ["en", "zh-Hans", "zh-Hant"].map {
+        ($0, Bundle(url: base.appendingPathComponent($0 + ".lproj")) ?? .main)
+      })
   }()
+  static var bundle: Bundle { bundles[language] ?? .main }
 }
 
 func tr(_ key: String, _ values: CVarArg...) -> String {

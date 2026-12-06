@@ -94,6 +94,12 @@ final class Surface: NSView {
         rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self,
         userInfo: nil))
   }
+  func localizeLock() {
+    if let b = lockControl?.contentView as? NSButton {
+      b.toolTip = tr("menu.lock")
+      b.setAccessibilityLabel(tr("menu.lock"))
+    }
+  }
   private weak var lockHint: NSView?
   func hint(_ message: String) {
     lockHint?.removeFromSuperview()

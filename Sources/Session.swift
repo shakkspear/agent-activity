@@ -83,12 +83,13 @@ final class JobLiveState {
     endedAt = t
     updated = t
   }
-  func stallLevel(now: Double) -> StallLevel {
+  func stallLevel(now: Double, options: DisplayOptions = .init()) -> StallLevel {
     guard status == .running else { return .normal }
-    return now - updated >= 480 ? .critical : now - updated >= 180 ? .warning : .normal
+    return now - updated >= Double(options.red * 60)
+      ? .critical : now - updated >= Double(options.yellow * 60) ? .warning : .normal
   }
-  func stallBadge(now: Double) -> String? {
-    let level = stallLevel(now: now)
+  func stallBadge(now: Double, options: DisplayOptions = .init()) -> String? {
+    let level = stallLevel(now: now, options: options)
     guard level != .normal else { return nil }
     return tr(
       level == .critical ? "stall.red" : "stall.warn",
