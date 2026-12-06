@@ -205,6 +205,12 @@ enum AdapterTests {
     delegate.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     defer { NSStatusBar.system.removeStatusItem(delegate.item) }
     delegate.rebuildMenu()
+    let settings = SettingsPanel(delegate: delegate)
+    expect(
+      settings.containsScreenPoint(NSPoint(x: 100, y: 100)),
+      "Settings interaction stays open inside the panel")
+    expect(
+      !settings.containsScreenPoint(NSPoint(x: -1, y: 100)), "Outside click can dismiss settings")
     expect(
       delegate.providers.count == 4 && !delegate.commands.items.isEmpty,
       "Four sources enabled in the menu"

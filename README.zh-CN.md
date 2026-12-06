@@ -48,7 +48,11 @@ open -g "$HOME/Applications/Agent Activity.app"
 
 空闲时点**预览浮窗**可看两笔本地示例。示例运行 20 秒，再按你设定的时间显示总结；有真任务就切换到真实况。**恢复默认**重设显示和监听偏好。窗口位置和 macOS 登录项单独管理。底部 **…** 提供显示、收起、关于和退出。右键波形图标可打开快捷菜单；在该菜单选「设置」后，可用 Tab、方向键、空格和 Esc 操作。
 
-![从菜单栏波形图标展开的真实设置面板](docs/images/settings-zh.png)
+![菜单栏真实图标下的外观设置](docs/images/settings-zh.png)
+
+「行为」页可以调整黄红告警、总结停留、自动弹出、置顶与锁定：
+
+![行为页中的告警时间与浮窗控制](docs/images/settings-behavior-zh.png)
 
 | 来源 | 查找位置 | 默认行为 |
 |---|---|---|
@@ -66,6 +70,8 @@ open -g "$HOME/Applications/Agent Activity.app"
 鼠标移入浮窗，点击右上角的锁，点击、滚动和拖动就会穿透到背后的窗口。要解锁，可在浮窗上停约半秒再点小锁徽章，在任意 App 按 **Control–Option–J（⌃⌥J）**，或从菜单栏选择「解锁浮窗」。解锁状态下，右键浮窗也能打开同一份菜单。
 
 [查看独立解锁徽章的实拍](docs/images/locked-zh.png)
+
+[查看真实点击穿过锁定浮窗的实拍](docs/images/click-through-zh.png)
 
 「置顶」默认开启。关闭后，其他普通窗口可以盖住浮窗，派新单自动显示仍保留原来的键盘焦点。锁定与置顶各自记忆，重开时沿用。
 
