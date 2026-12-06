@@ -48,7 +48,11 @@ Click the **waveform to the right of the notch** to open Settings. Changes apply
 
 Choose **Preview panel** while idle for two local sample jobs. The preview runs for 20 seconds, then shows the summary for the duration you selected. Incoming work replaces the sample. **Restore defaults** resets the display and monitoring preferences. Window position and the system login item keep their own settings. The **…** button contains Show, Hide, About and Quit. Right-click the waveform for quick commands or choose **Settings** there for keyboard navigation. Use Tab, arrow keys, Space and Escape.
 
-![Settings open beneath the real menu bar icon](docs/images/settings.png)
+![Appearance controls beneath the real menu bar icon](docs/images/settings.png)
+
+The **Behavior** page contains the amber/red thresholds, summary duration, automatic opening, keep-on-top and locking controls:
+
+![Behavior controls for idle alerts and the panel](docs/images/settings-behavior.png)
 
 By default, three minutes of inactivity produces an amber warning, eight minutes produces a red warning, and the summary lasts five seconds. Set amber to 1–12 minutes and red to 2–14 minutes. Adjusting one preserves a gap of at least one minute. Sessions go quiet after 15 minutes. All sources start enabled; automatic opening is on and login is opt-in.
 
@@ -57,6 +61,8 @@ By default, three minutes of inactivity produces an amber warning, eight minutes
 Hover over the upper-right lock and click it to let clicks, scrolling and drags go through the panel. To unlock, hover over the panel for about half a second and click the small lock badge, press **Control–Option–J (⌃⌥J)** in any app, or choose **Unlock panel** in the menu bar. The unlocked panel also offers the same menu on right-click.
 
 [See the hover unlock badge](docs/images/locked.png)
+
+[See a real click passing through the locked panel](docs/images/click-through.png)
 
 **Keep on top** is enabled initially. Turn it off to let ordinary windows cover the panel. Automatic opening keeps keyboard focus in your current app. Locking and window level are remembered independently.
 

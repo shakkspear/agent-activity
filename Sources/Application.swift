@@ -79,6 +79,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     item.button?.action = #selector(statusClick)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     rebuildMenu()
+    if CommandLine.arguments.contains("--qa-settings-open") {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        guard let self, let button = self.item.button else { return }
+        self.settingsPanel = SettingsPanel(delegate: self)
+        self.settingsPanel?.toggle(at: button, keyboard: false)
+      }
+    }
     refresh()
     timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
     RunLoop.main.add(timer!, forMode: .common)

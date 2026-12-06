@@ -76,6 +76,7 @@ final class SettingsPanel {
     window.dismiss = { [weak self] in self?.close() }
   }
   func localize() { window.title = tr("set.title") }
+  func containsScreenPoint(_ point: NSPoint) -> Bool { window.frame.contains(point) }
   func toggle(at button: NSStatusBarButton, keyboard: Bool) {
     if window.isVisible {
       close()
@@ -92,7 +93,9 @@ final class SettingsPanel {
     if clickOutside == nil {
       clickOutside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])
       {
-        [weak self] _ in self?.close()
+        [weak self] _ in
+        guard let self, !self.window.frame.contains(NSEvent.mouseLocation) else { return }
+        self.close()
       }
     }
   }
@@ -206,7 +209,7 @@ private struct SettingsView: View {
         if solidBackground {
           RoundedRectangle(cornerRadius: 22).fill(Color(white: 0.14))
         } else {
-          Color.black.opacity(0.30).glassEffect(.regular, in: .rect(cornerRadius: 22))
+          Color.black.opacity(0.12).glassEffect(.regular, in: .rect(cornerRadius: 22))
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: 22))
