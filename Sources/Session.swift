@@ -22,7 +22,9 @@ func textContent(_ value: Any?) -> String {
   return ""
 }
 func number(_ value: Any?) -> Int? {
-  guard let n = value as? Int, n >= 0, n <= Int.max / 1024 else { return nil }
+  guard let raw = value as? NSNumber, CFGetTypeID(raw) != CFBooleanGetTypeID(),
+    let n = value as? Int, n >= 0, n <= Int.max / 1024
+  else { return nil }
   return n
 }
 func timestamp(_ value: Any?, _ fallback: Double) -> Double {
@@ -42,6 +44,7 @@ final class JobLiveState {
   var backgroundTasks = Set<String>()
   var toolSeen = false, meaningful = false, turn = 0
   var children: [ChildLink] = [], claims: [String: String] = [:]
+  var hasSessionMeta = false
   var cwd = "", imageRequest: URL?
   var currentAction: String { flow.rows.last?.text ?? tr("job.thinking") }
   var reportedTokens: Int? {
@@ -94,6 +97,15 @@ final class JobLiveState {
     return tr(
       level == .critical ? "stall.red" : "stall.warn",
       formatStallDuration(Int(max(0, now - updated))))
+  }
+  // A group finishes only when the root and every descendant have stopped.
+  var groupEndedAt: Double? {
+    guard status != .running, var end = endedAt else { return nil }
+    for child in children {
+      guard let childEnd = child.job.groupEndedAt else { return nil }
+      end = max(end, childEnd)
+    }
+    return end
   }
   func elapsedSeconds(now: Double) -> Int { Int(max(0, (endedAt ?? now) - startedAt)) }
   func tool(

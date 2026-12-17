@@ -49,6 +49,10 @@ class PanelHandle: NSView {
   }
 }
 final class DragStrip: PanelHandle {
+  static func region(in rect: NSRect) -> NSRect {
+    // Leave room for the page counter and both arrows, even on double-digit pages.
+    NSRect(x: rect.minX + 8, y: rect.maxY - 47, width: max(12, rect.width - 200), height: 43)
+  }
   override func mouseDragged(with event: NSEvent) {
     guard let window else { return }
     let p = window.convertPoint(toScreen: event.locationInWindow)
@@ -115,7 +119,7 @@ final class Surface: NSView {
     let glass = NSGlassEffectView(
       frame: NSRect(x: (bounds.width - width) / 2, y: 10, width: width, height: height))
     glass.cornerRadius = 15
-    glass.style = .regular
+    glass.style = .clear
     let container = NSView(frame: glass.bounds)
     label.frame = container.bounds.insetBy(dx: 14, dy: 6)
     container.addSubview(label)
@@ -173,7 +177,7 @@ final class Surface: NSView {
     host = NSHostingView(rootView: BoardView(board: board))
     if #available(macOS 26, *) {
       let g = NSGlassEffectView()
-      g.style = .regular
+      g.style = .clear
       g.cornerRadius = 26
       g.tintColor = nil
       if g.responds(to: NSSelectorFromString("setEffectIsInteractive:")) {
@@ -226,7 +230,7 @@ final class Surface: NSView {
     lockControl?.frame = LockControl.frame(in: bounds)
     material.frame = bounds
     host.frame = bounds
-    drag.frame = NSRect(x: 8, y: bounds.height - 47, width: max(12, bounds.width - 150), height: 43)
+    drag.frame = DragStrip.region(in: bounds)
     grip.frame = NSRect(x: bounds.width - 23, y: 2, width: 21, height: 19)
   }
 }

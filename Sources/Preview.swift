@@ -15,10 +15,16 @@ extension JobLiveState {
       }
     } else if ["bash", "run_command", "exec_command", "run_shell_command"].contains(name) {
       let command = (args["command"] ?? args["cmd"] ?? args["CommandLine"]) as? String ?? ""
-      path =
-        matches(
-          #"--screenshot(?:=|\s+)[\"']?([^\"'\s]+\.(?:png|jpg|jpeg|webp))"#, command, group: 1
-        ).first
+      // Keep quoted arguments intact. For bare paths stop at the first image suffix
+      // and never consume another option or cross a shell command boundary.
+      let pattern = #"(?i)--screenshot(?:=|[ \t]+)("[^"\r\n]+\.(?:png|jpe?g|webp)"|'[^'\r\n]+\.(?:png|jpe?g|webp)'|(?:(?![ \t]+-)[^"'\r\n;&|<>])+?\.(?:png|jpe?g|webp)(?=$|[\s;&|<>]))"#
+      if let arg = matches(pattern, command, group: 1).first {
+        if arg.first == "\"" || arg.first == "'" {
+          path = String(arg.dropFirst().dropLast())
+        } else {
+          path = arg.replacingOccurrences(of: #"\ "#, with: " ")
+        }
+      }
     }
     guard let raw = path, !raw.contains("://"), raw.hasPrefix("/") || !base.isEmpty else {
       return

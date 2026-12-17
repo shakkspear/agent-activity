@@ -50,7 +50,7 @@ final class LockControl: NSGlassEffectView {
   }
   init(label: String, target: AnyObject, action: Selector) {
     super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
-    style = .regular
+    style = .clear
     cornerRadius = Self.side / 2
     let glyph = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: label)?
       .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
@@ -173,9 +173,10 @@ final class LockedHover {
     else { return true }
     let quartzPoint = CGPoint(x: point.x, y: top - point.y)
     return list.contains { entry in
-      // WindowServer can expose the pointer itself as a high-level window.
+      // Only ordinary app windows can hide the panel. System overlays at the menu bar level and
+      // above (the pointer, screencaptureui's invisible full-screen window) are not occluders.
       guard
-        (entry[kCGWindowLayer as String] as? Int ?? 0) < Int(CGWindowLevelForKey(.cursorWindow)),
+        (entry[kCGWindowLayer as String] as? Int ?? 0) < Int(CGWindowLevelForKey(.mainMenuWindow)),
         (entry[kCGWindowNumber as String] as? Int) != badge.windowNumber,
         (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0,
         let bounds = entry[kCGWindowBounds as String] as? [String: Any],

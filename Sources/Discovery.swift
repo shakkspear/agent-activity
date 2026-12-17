@@ -50,7 +50,7 @@ struct Locations {
           for day in dirs(month) {
             for f in entries(day)
             where f.lastPathComponent.hasPrefix("rollout-") && f.pathExtension == "jsonl" {
-              let id = String(f.deletingPathExtension().lastPathComponent.suffix(36))
+              let id = String(f.deletingPathExtension().lastPathComponent.dropFirst("rollout-".count).suffix(36))
               out.append(SourceFile(url: f, format: .codex, key: "codex:" + id, parent: ""))
             }
           }
@@ -126,7 +126,7 @@ final class Cursor {
   let file: SourceFile
   var session: JobLiveState
   private var offset: UInt64 = 0, inode: UInt64 = 0, modified = -1.0
-  private var carry = Data(), skipping = false
+  private var carry = Data(), checkpoint = Data(), skipping = false
   init(_ file: SourceFile, _ time: Double) {
     self.file = file
     session = JobLiveState(file.key, file.provider, time)
@@ -141,13 +141,21 @@ final class Cursor {
       let node = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value
     else { return }
     if size == offset, stamp == modified, node == inode { return }
-    let reset = node != inode || size < offset || (size == offset && stamp != modified)
+    var reset = node != inode || size < offset || (size == offset && stamp != modified)
     guard let handle = try? FileHandle(forReadingFrom: url) else { return }
     defer { try? handle.close() }
+    // A writer can truncate and regrow the same inode between polls.
+    if !reset, !checkpoint.isEmpty {
+      do {
+        try handle.seek(toOffset: offset - UInt64(checkpoint.count))
+        reset = try handle.read(upToCount: checkpoint.count) != checkpoint
+      } catch { return }
+    }
     if reset || file.format == .gemini {
       session = JobLiveState(file.key, file.provider, stamp)
       session.parent = file.parent
       offset = 0
+      checkpoint = Data()
       carry = Data()
       skipping = false
     }
@@ -162,7 +170,8 @@ final class Cursor {
         }
         records = [record]
       } else {
-        records = data.split(separator: 10).compactMap {
+        records = data.split(separator: 10, omittingEmptySubsequences: false).dropLast().compactMap
+        {
           (try? JSONSerialization.jsonObject(with: $0)) as? Object
         }
       }
@@ -183,7 +192,9 @@ final class Cursor {
     // Keep startup bounded for multi-gigabyte transcripts. Preserve identity and the first prompt.
     if offset == 0, size > 8 * 1024 * 1024 {
       if let head = try? handle.read(upToCount: 256 * 1024) {
-        for line in head.split(separator: 10).dropLast() { parse(Data(line)) }
+        for line in head.split(separator: 10, omittingEmptySubsequences: false).dropLast() {
+          parse(Data(line))
+        }
       }
       session.partial = true
       offset = size - 4 * 1024 * 1024
@@ -192,16 +203,25 @@ final class Cursor {
     try? handle.seek(toOffset: offset)
     while let chunk = try? handle.read(upToCount: 262144), !chunk.isEmpty {
       offset += UInt64(chunk.count)
-      carry.append(chunk)
-      while let end = carry.firstIndex(of: 10) {
-        if !skipping { parse(Data(carry[..<end])) }
-        skipping = false
-        carry.removeSubrange(...end)
-      }
-      if carry.count > 8 * 1024 * 1024 {
+      checkpoint.append(chunk.suffix(128))
+      checkpoint = Data(checkpoint.suffix(128))
+      var start = chunk.startIndex
+      while start < chunk.endIndex {
+        let end = chunk[start...].firstIndex(of: 10) ?? chunk.endIndex
+        if !skipping {
+          if carry.count + (end - start) > 8 * 1024 * 1024 {
+            carry = Data()
+            skipping = true
+            session.partial = true
+          } else {
+            carry.append(chunk[start..<end])
+          }
+        }
+        guard end < chunk.endIndex else { break }
+        if !skipping { parse(carry) }
         carry = Data()
-        skipping = true
-        session.partial = true
+        skipping = false
+        start = end + 1
       }
     }
   }

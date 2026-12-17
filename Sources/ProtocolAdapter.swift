@@ -12,18 +12,33 @@ func localFile(_ root: URL, _ name: String) -> URL? {
   return url
 }
 enum ProtocolAdapter {
-  static func load(_ root: URL, now: Double) -> [JobLiveState] {
+  static func load(_ root: URL, now: Double, showThumbnails: Bool = false) -> [JobLiveState] {
     guard let url = localFile(root, "index.json"), let data = try? Data(contentsOf: url),
       let index = (try? JSONSerialization.jsonObject(with: data)) as? Object,
-      number(index["version"]) == 1, let jobs = index["jobs"] as? [String: Object]
+      number(index["version"]) == 1, let jobs = index["jobs"] as? Object
     else { return [] }
-    return jobs.compactMap { id, r in
-      guard id.range(of: #"^[A-Za-z0-9_-]{1,128}$"#, options: .regularExpression) != nil,
-        let start = r["started_at"] as? Double, start > 0,
+    var valid = [String: (Object, Double, Double, JobStatus)]()
+    var recent = Set<String>()
+    for (id, value) in jobs {
+      guard let r = value as? Object,
+        id.range(of: #"^[A-Za-z0-9_-]{1,128}\z"#, options: .regularExpression) != nil,
+        let raw = r["started_at"] as? NSNumber, CFGetTypeID(raw) != CFBooleanGetTypeID(),
+        let start = r["started_at"] as? Double, start.isFinite, start > 0,
         let state = JobStatus(rawValue: r["status"] as? String ?? "")
-      else { return nil }
+      else { continue }
       let last = timestamp(r["last_event_at"], start)
-      guard now - last <= 905 || (r["ended_at"] as? Double ?? 0) > now - 6 else { return nil }
+      valid[id] = (r, start, last, state)
+      if now - last <= 905 || (r["ended_at"] as? Double ?? 0) > now - 6 { recent.insert(id) }
+    }
+    // Keep ancestors while their children run, without reading every old action stream.
+    for id in recent {
+      var key = id
+      while let parent = valid[key]?.0["parent_id"] as? String, recent.insert(parent).inserted {
+        key = parent
+      }
+    }
+    return recent.compactMap { id in
+      guard let (r, start, last, state) = valid[id] else { return nil }
       let s = JobLiveState("live:" + id, .live, start)
       s.begin(start, r["title"] as? String ?? r["brief_title"] as? String ?? "")
       s.source = r["source"] as? String ?? "Protocol"
@@ -36,8 +51,10 @@ enum ProtocolAdapter {
         defer { try? h.close() }
         let end = (try? h.seekToEnd()) ?? 0
         let offset = end > 524288 ? end - 524288 : 0
-        try? h.seek(toOffset: offset)
-        let tail = (try? h.read(upToCount: 524288)) ?? Data()
+        // Include the preceding byte so a newline at the boundary keeps the first full event.
+        let extra = offset > 0 ? 1 : 0
+        try? h.seek(toOffset: offset - UInt64(extra))
+        let tail = (try? h.read(upToCount: 524288 + extra)) ?? Data()
         var lines = tail.split(separator: 10, omittingEmptySubsequences: false)
         if offset > 0 && !lines.isEmpty { lines.removeFirst() }
         if !lines.isEmpty { lines.removeLast() }
@@ -59,7 +76,7 @@ enum ProtocolAdapter {
       s.status = state
       s.failReason = r["error"] as? String
       if state != .running { s.endedAt = timestamp(r["ended_at"], last) }
-      if let name = r["thumbnail"] as? String, let url = localFile(root, name),
+      if showThumbnails, let name = r["thumbnail"] as? String, let url = localFile(root, name),
         ["png", "jpg", "jpeg", "webp"].contains(url.pathExtension.lowercased()),
         let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
         (v.fileSize ?? Int.max) < 40_000_000

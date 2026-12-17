@@ -7,8 +7,13 @@ enum CodexAdapter {
     let kind = p["type"] as? String
     switch type {
     case "session_meta":
+      // Forked transcripts include the ancestor's metadata after their own header.
+      if let id = p["id"] as? String {
+        guard !s.hasSessionMeta || s.jobID == "codex:" + id else { return }
+        s.jobID = "codex:" + id
+        s.hasSessionMeta = true
+      }
       s.cwd = p["cwd"] as? String ?? s.cwd
-      if let id = p["id"] as? String { s.jobID = "codex:" + id }
       let sub = ((p["source"] as? Object)?["subagent"] as? Object)?["thread_spawn"] as? Object
       if let parent = (p["parent_thread_id"] ?? sub?["parent_thread_id"]) as? String {
         s.parent = "codex:" + parent
