@@ -22,6 +22,9 @@ enum GeminiAdapter {
     }
     func append(_ m: Object) {
       guard let id = m["id"] as? String else { return }
+      if messages[id] != nil, !["user", "gemini", "error"].contains(m["type"] as? String ?? "") {
+        return
+      }
       if messages[id] == nil { order.append(id) }
       messages[id] = m
     }
@@ -118,11 +121,17 @@ enum AntigravityAdapter {
         s.backgroundTasks.remove(task)
         s.event(t)
       }
+    case "ERROR_MESSAGE":
+      if s.status == .running { s.finish(.failed, t) }
     case "PLANNER_RESPONSE":
       s.event(t)
       s.model = e["model"] as? String ?? s.model
       if let input = number(e["input_tokens"]), let output = number(e["output_tokens"]) {
         s.usage[id] = input + output
+      }
+      if e["status"] as? String == "CANCELED" {
+        s.finish(.failed, t)
+        return
       }
       let tools = e["tool_calls"] as? [Object] ?? []
       for (i, tool) in tools.enumerated() {

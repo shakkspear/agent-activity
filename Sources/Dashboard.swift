@@ -47,8 +47,8 @@ struct Card: Identifiable, Equatable {
     let image =
       ([j.preview] + j.descendants.map { $0.job.preview }).max { $0.modified < $1.modified }
       ?? j.preview
-    picture = image.path
-    stamp = image.modified
+    picture = options.showThumbnails ? image.path : ""
+    stamp = options.showThumbnails ? image.modified : 0
     failed = j.status == .failed
     let displayJob = j.status != .running && j.status != .failed ? activeChild ?? j : j
     warning = displayJob.stallLevel(now: now, options: options)
@@ -59,7 +59,7 @@ struct Card: Identifiable, Equatable {
     case .running:
       action = displayJob.stallBadge(now: now, options: options) ?? displayJob.currentAction
     }
-    elapsed = formatElapsed(j.elapsedSeconds(now: now))
+    elapsed = formatElapsed(Int(max(0, (j.groupEndedAt ?? now) - j.startedAt)))
     let nested = j.descendants
     children = nested.map { ChildRow($0, now, options) }
     childWarning =
@@ -85,7 +85,10 @@ struct Card: Identifiable, Equatable {
 final class Board: ObservableObject {
   @Published var options = DisplayOptions()
   @Published var settingsRevision = 0
-  @Published var cards: [Card] = []
+  @Published var page = 0
+  @Published var cards: [Card] = [] {
+    didSet { if cards.isEmpty && page != 0 { page = 0 } }
+  }
   @Published var status = tr("board.wait")
   var close: () -> Void = {}
 
@@ -117,14 +120,13 @@ private let mint = Color(red: 0.48, green: 0.79, blue: 0.68)
 
 struct BoardView: View {
   @ObservedObject var board: Board
-  @State private var page = 0
   @Environment(\.sizeCategory) private var textSize
   var body: some View {
     GeometryReader { geo in
       let column: CGFloat = textSize.isAccessibilityCategory ? 380 : 300
       let count = max(1, min(3, Int(geo.size.width / column)))
       let pages = max(1, (board.cards.count + count - 1) / count)
-      let index = min(page, pages - 1)
+      let index = min(board.page, pages - 1)
       let first = index * count
       let narrow = geo.size.width < 400
       let title = Text(tr("app.title")).font(
@@ -146,13 +148,13 @@ struct BoardView: View {
           }
           if pages > 1 {
             Button {
-              page = max(0, index - 1)
+              board.page = max(0, index - 1)
             } label: {
               Image(systemName: "chevron.left")
             }.disabled(index == 0).accessibilityLabel(tr("flow.prev"))
             Text("\(index+1)/\(pages)").font(.system(size: 11)).monospacedDigit()
             Button {
-              page = min(pages - 1, index + 1)
+              board.page = min(pages - 1, index + 1)
             } label: {
               Image(systemName: "chevron.right")
             }.disabled(index == pages - 1).accessibilityLabel(tr("flow.more"))
@@ -175,7 +177,10 @@ struct BoardView: View {
         }
       }.background(
         RoundedRectangle(cornerRadius: 26).fill(.black.opacity(Double(board.options.shade) / 100))
-      ).foregroundColor(ink).shadow(color: .black.opacity(0.45), radius: 2, x: 0, y: 1)
+      ).foregroundColor(ink).shadow(color: .black.opacity(0.6), radius: 2.5, x: 0, y: 1)
+        .onChange(of: pages) { _, total in
+          if board.page >= total { board.page = total - 1 }
+        }
     }
   }
 }
@@ -302,7 +307,7 @@ private struct ActivityCard: View {
           Text(card.tokens).font(.system(size: 12, weight: .medium)).monospacedDigit()
             .foregroundColor(amber).help(card.breakdown).accessibilityHint(card.breakdown)
           Spacer()
-          if !card.picture.isEmpty,
+          if options.showThumbnails, !card.picture.isEmpty,
             let im = localPreview(card.picture, stamp: card.stamp, size: 400)
           {
             let room = min(

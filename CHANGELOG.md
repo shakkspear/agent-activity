@@ -12,3 +12,7 @@ First public source release for macOS 26 and later.
 
 - Adjust appearance, activity history, alert timing, sources and language in a live menu bar settings panel. Preview sample jobs locally and restore defaults.
 - Refresh the bilingual gallery with Retina region captures on synthetic nautical charts.
+- Hide thumbnails by default. While off, the app does not read image files.
+- Keep the parent clock running until its last subagent finishes, then start the summary countdown.
+- Stay out of other apps' full-screen spaces unless Keep on top is enabled.
+- Fix Codex subagents replacing their parent card, the unlock badge not appearing after locking, and summaries closing early or reopening.

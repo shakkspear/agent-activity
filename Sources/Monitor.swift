@@ -9,6 +9,10 @@ final class Monitor {
   private var lastLanguage = UIStrings.language
   private var cursors = [URL: Cursor](), batch = [String: JobLiveState](), ended: Double?
   private var lastScan = -Double.infinity
+  private var recentCompletions = [String: Double]()
+  private var activityTurns = [String: Double]()
+  private var missingParents = [String: Double]()
+  private var archived = [String: SourceFile]()
   private var watcher: DirectoryChanges?
   private var previous = Set<Provider>(), lastClaudeFilter = true
   init(_ paths: Locations = Locations()) { self.paths = paths }
@@ -19,6 +23,9 @@ final class Monitor {
     let language = UIStrings.language
     if lastLanguage != language {
       cursors.removeAll()
+      recentCompletions.removeAll()
+      missingParents.removeAll()
+      activityTurns.removeAll()
       batch.removeAll()
       lastScan = -.infinity
       ended = nil
@@ -27,6 +34,9 @@ final class Monitor {
     let changed = enabled != previous || toolsOnly != lastClaudeFilter
     if changed {
       batch.removeAll()
+      recentCompletions.removeAll()
+      missingParents.removeAll()
+      activityTurns.removeAll()
       ended = nil
     }
     if changed || lastScan == -Double.infinity {
@@ -43,27 +53,59 @@ final class Monitor {
       lastScan = now
       let files = paths.files(enabled)
       let available = Set(files.map(\.url))
+      let retained = Set(batch.keys).union(batch.values.flatMap { $0.descendants.map { $0.job.jobID } })
       cursors = cursors.filter {
-        available.contains($0.key) && now - $0.value.session.updated < 930
+        available.contains($0.key)
+          && (now - $0.value.session.updated < 930 || retained.contains($0.value.session.jobID))
       }
+      archived.removeAll(keepingCapacity: true)
       for f in files where cursors[f.url] == nil {
-        guard
-          let date = (try? f.url.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate, now - date.timeIntervalSince1970 <= 905
-        else { continue }
-        cursors[f.url] = Cursor(f, date.timeIntervalSince1970)
+        guard let date = (try? f.url.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate else { continue }
+        if now - date.timeIntervalSince1970 <= 905 {
+          cursors[f.url] = Cursor(f, date.timeIntervalSince1970)
+        } else if f.format != .antigravity {
+          archived[f.key] = f
+        }
       }
     }
     for c in cursors.values { c.read() }
     var jobs = [String: JobLiveState]()
     for c in cursors.values where c.session.meaningful { jobs[c.session.jobID] = c.session }
+    // Resolve only explicit ancestry from live transcripts. The scan already supplied
+    // file keys; keep matched cursors for incremental reads and the closing summary.
+    for child in Array(jobs.values)
+    where child.status == .running && now - child.updated < 900 && !child.parent.isEmpty {
+      var id = child.parent
+      for _ in 0..<12 {
+        guard !id.isEmpty else { break }
+        if let known = jobs[id] {
+          id = known.parent
+          continue
+        }
+        guard let file = archived.removeValue(forKey: id) else { break }
+        let cursor = Cursor(file, now)
+        cursor.read()
+        let parent = cursor.session
+        guard parent.meaningful, parent.jobID == id else { break }
+        cursors[file.url] = cursor
+        jobs[id] = parent
+        id = parent.parent
+      }
+    }
     if enabled.contains(.live) {
-      for s in ProtocolAdapter.load(paths.live, now: now) { jobs[s.jobID] = s }
+      for s in ProtocolAdapter.load(paths.live, now: now, showThumbnails: options.showThumbnails) {
+        jobs[s.jobID] = s
+      }
     }
     for s in jobs.values {
       s.children = []
       for (id, _) in s.claims { jobs[id]?.parent = s.jobID }
     }
+    let horizon = Double(Dial.linger.range.upperBound)
+    recentCompletions = recentCompletions.filter { now - $0.value < horizon }
+    missingParents = missingParents.filter { now - $0.value < horizon }
+    var placeholders = Set<String>()
     for s in Array(jobs.values) where !s.parent.isEmpty {
       if jobs[s.parent] == nil {
         let host = JobLiveState(s.parent, s.provider, s.startedAt)
@@ -74,6 +116,10 @@ final class Monitor {
         host.endedAt = s.endedAt
         host.briefTitle = tr("task.parent")
         jobs[s.parent] = host
+        placeholders.insert(s.parent)
+        if s.status == .running || now - (s.endedAt ?? 0) < horizon {
+          missingParents[s.parent] = now
+        }
       }
       var seen: Set<String> = [s.jobID]
       var key = s.parent
@@ -88,7 +134,9 @@ final class Monitor {
       jobs[s.parent]?.children.append(ChildLink(job: s))
     }
     for s in jobs.values {
-      if let url = s.imageRequest {
+      if !options.showThumbnails {
+        s.preview = ("", 0)
+      } else if let url = s.imageRequest {
         if externalImages
           || JobLiveState.inPreviewScope(
             url,
@@ -109,28 +157,58 @@ final class Monitor {
       $0.parent.isEmpty
         && ($0.provider != .claude || !toolsOnly || $0.toolSeen || !$0.children.isEmpty)
     }
-    let active = roots.filter {
-      $0.status == .running || $0.descendants.contains { $0.job.status == .running }
+    // Completion belongs to a turn, including a child that started and finished
+    // between polls. A placeholder is presentation only, never a second turn.
+    var active = [JobLiveState](), finished = [JobLiveState]()
+    for root in roots {
+      let members = ([root] + root.descendants.map(\.job)).filter {
+        !placeholders.contains($0.jobID)
+      }
+      let running = members.contains { $0.status == .running }
+      var recent = false, unseen = false
+      for job in members {
+        guard let end = job.endedAt, now - end < horizon else { continue }
+        let key = job.jobID + ":" + String(job.startedAt)
+        if now - end < Double(options.linger) {
+          recent = true
+          // A late transcript for a group already represented by a child
+          // enriches that card without restarting its countdown.
+          let late = job.startedAt <= (missingParents[job.jobID] ?? -.infinity)
+          if recentCompletions[key] == nil && !late { unseen = true }
+        }
+        recentCompletions[key] = end
+      }
+      if running {
+        active.append(root)
+      } else if unseen || (recent && batch[root.jobID] != nil) {
+        finished.append(root)
+        if unseen { ended = nil }
+      }
     }
-    let finished = roots.filter {
-      $0.status != .running && now - ($0.endedAt ?? 0) < Double(options.linger)
+    // Keep automatic-show identity stable through a placeholder replacement and
+    // while older cards are temporarily hidden by other running tasks.
+    for s in active + finished {
+      let id = s.jobID
+      if activityTurns[id] == nil || (!placeholders.contains(id)
+        && s.startedAt > (missingParents[id] ?? -.infinity)) {
+        activityTurns[id] = s.startedAt
+      }
+      batch[id] = s
     }
-    let keys = Set((active + finished).map { $0.jobID + ":" + String($0.startedAt) })
-    for s in active + finished { batch[s.jobID] = s }
     for (id, prior) in batch {
       if let job = jobs[id] {
-        batch[id] = job
+        batch[id] = job.parent.isEmpty ? job : nil
       } else if prior.status == .running {
         prior.finish(.quiet, now)
       }
     }
-    var shown =
-      active
-      + (active.isEmpty
-        ? [] : finished.filter { done in !active.contains { $0.jobID == done.jobID } })
+    var shown = active.isEmpty ? [] : active + finished
     var status = tr("board.running", active.count)
     if active.isEmpty && !batch.isEmpty {
-      if ended == nil { ended = now }
+      // A poll may observe completion several seconds after the last event.
+      if ended == nil {
+        ended = min(now, batch.values.compactMap(\.groupEndedAt).max() ?? now)
+      }
       let left = Double(options.linger) - (now - (ended ?? now))
       // A few milliseconds of timer jitter should not add a sixth one-second tick.
       if left > 0.05 {
@@ -140,7 +218,7 @@ final class Monitor {
         var parts = [tr("board.done", shown.count - failures - quiet)]
         if failures > 0 { parts.append(tr("board.failed", failures)) }
         if quiet > 0 { parts.append(tr("board.quiet", quiet)) }
-        parts.append(tr("board.countdown", Int(ceil(left))))
+        parts.append(tr("board.countdown", Int(ceil(left - 0.05))))
         status = parts.joined(separator: " · ")
       } else {
         batch.removeAll()
@@ -149,10 +227,12 @@ final class Monitor {
     } else if !active.isEmpty {
       ended = nil
     }
+    activityTurns = activityTurns.filter { batch[$0.key] != nil }
+    let keys = Set(activityTurns.map { $0.key + ":" + String($0.value) })
     let snapshot = Snapshot(
       cards: shown.sorted { ($0.startedAt, $0.jobID) < ($1.startedAt, $1.jobID) }.map {
         Card($0, now, options)
-      }, status: shown.isEmpty ? tr("board.wait") : status, activity: keys)
+      }, status: shown.isEmpty ? tr("board.wait") : status, activity: shown.isEmpty ? [] : keys)
     return snapshot
   }
 }

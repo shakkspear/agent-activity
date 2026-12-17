@@ -125,6 +125,7 @@
 "menu.quiet" = "Claude: tool activity only";
 "menu.login" = "Open at login";
 "menu.quit" = "Quit Agent Activity";
+"menu.thumbnails" = "Show thumbnails";
 "menu.images" = "Load thumbnails from project folders";
 "menu.lock" = "Lock panel";
 "menu.unlock" = "Unlock panel";

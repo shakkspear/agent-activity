@@ -202,8 +202,6 @@ enum AdapterTests {
     let delegate = AppDelegate(
       defaults: preferences, monitor: Monitor(Locations(home: root, env: [:])))
     delegate.panel = panel
-    delegate.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    defer { NSStatusBar.system.removeStatusItem(delegate.item) }
     delegate.rebuildMenu()
     let settings = SettingsPanel(delegate: delegate)
     expect(
@@ -231,10 +229,11 @@ enum AdapterTests {
     expect(!panel.ignoresMouseEvents && panel.level == .normal, "Unlocked normal panel")
     delegate.pause()
     expect(preferences.bool(forKey: "paused"), "Pause automatic opening")
+    panel.alphaValue = 0
     delegate.show()
     expect(panel.isVisible && !panel.isKeyWindow, "Menu show preserves keyboard focus")
     delegate.hide()
-    expect(!panel.isVisible, "Menu hide keeps the status item")
+    expect(!panel.isVisible, "Menu hide dismisses the panel")
     let switchItem = delegate.commands.items.first {
       $0.representedObject as? String == Provider.codex.rawValue
     }!
@@ -261,6 +260,13 @@ enum AdapterTests {
     expect(
       sample.stallLevel(now: now, options: delegate.board.options) == .warning,
       "New idle thresholds apply to a running job")
+    expect(!delegate.commands.items.contains { $0.action == #selector(AppDelegate.images) },
+      "Project image menu hidden by default")
+    delegate.toggleThumbnails()
+    expect(delegate.board.options.showThumbnails
+      && DisplayOptions(UserDefaults(suiteName: domain)!).showThumbnails
+      && delegate.commands.items.contains { $0.action == #selector(AppDelegate.images) },
+      "Thumbnail toggle persists and reveals project menu")
     delegate.preview()
     expect(
       delegate.board.cards.count == 2 && delegate.board.cards[0].flow.count == 12,
@@ -270,6 +276,9 @@ enum AdapterTests {
     expect(
       delegate.board.options == DisplayOptions() && delegate.providers.count == 4 && delegate.pinned
         && !delegate.locked, "Restore defaults resets panel and source settings")
+    expect(!DisplayOptions(preferences).showThumbnails
+      && !delegate.commands.items.contains { $0.action == #selector(AppDelegate.images) },
+      "Reset disables thumbnail access and hides project menu")
     delegate.quiet()
     expect(preferences.bool(forKey: "showChat"), "Menu changes Claude tools-only policy")
   }
@@ -292,6 +301,10 @@ enum AdapterTests {
     runBackgroundTask()
     try runCursor(temp)
     try runBoard(temp)
+    try runDebugUI(temp)
+    try runDebugData(temp)
+    try runIntegration(temp)
+    try runDisplay(temp)
     print("\(checks) checks passed")
   }
 }

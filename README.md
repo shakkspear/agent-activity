@@ -12,7 +12,7 @@ A macOS menu bar app that brings active Codex, Claude Code and Gemini sessions i
 
 [See the full Retina capture](docs/images/running.png) · [Same scene on a dark chart](docs/images/running-night.png)
 
-Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. A high reasoning setting animates a particle wave. Local screenshot artifacts appear as thumbnails. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
+Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. A high reasoning setting animates a particle wave. The parent clock runs until the last member finishes. The summary countdown starts at that point. Local screenshot thumbnails are optional. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
 
 | Child agents | Three minutes idle | Eight minutes idle |
 |---|---|---|
@@ -44,7 +44,7 @@ Click the **waveform to the right of the notch** to open Settings. Changes apply
 
 | Appearance | Behavior | Sources |
 |---|---|---|
-| Glass darkness, reading size, thumbnail scale, visible action count, particle wave and interface language | Amber and red idle thresholds, summary duration, automatic opening, keep on top and lock | Codex, Claude, Gemini and the local event protocol, Claude tools-only filter, project thumbnails and Open at Login |
+| Glass darkness, reading size, thumbnail visibility and scale, visible action count, particle wave and interface language | Amber and red idle thresholds, summary duration, automatic opening, keep on top and lock | Codex, Claude, Gemini and the local event protocol, Claude tools-only filter, project thumbnails and Open at Login |
 
 Choose **Preview panel** while idle for two local sample jobs. The preview runs for 20 seconds, then shows the summary for the duration you selected. Incoming work replaces the sample. **Restore defaults** resets the display and monitoring preferences. Window position and the system login item keep their own settings. The **…** button contains Show, Hide, About and Quit. Right-click the waveform for quick commands or choose **Settings** there for keyboard navigation. Use Tab, arrow keys, Space and Escape.
 
@@ -85,9 +85,9 @@ AGENT_ACTIVITY_LIVE_DIR="$PWD/sample-feed" \
 
 ## Privacy
 
-The app has **no network access** in its implementation. It reads local transcripts and image artifacts. It saves menu preferences and panel geometry in macOS preferences. It requires no API keys, account sign-in or screen recording. Session titles, tool arguments and local images can contain private material and may be visible during screen sharing. Hide the panel or disable sources as needed.
+The app has **no network access** in its implementation. It reads local transcripts and, if enabled, image artifacts. It saves menu preferences and panel geometry in macOS preferences. It requires no API keys, account sign-in or screen recording. Session titles, tool arguments and local images can contain private material and may be visible during screen sharing. Hide the panel or disable sources as needed.
 
-The default thumbnail scope is the source and temporary directories. To display screenshots elsewhere, enable **Load thumbnails from project folders**. macOS can then request access to the referenced folder.
+**Show thumbnails** is off by default, including after an upgrade and after Restore Defaults. While off, cards use the full width and the app skips image file checks, reads and decoding, including protocol thumbnails. Enable it under **Settings → Appearance** or in the menu. Changes apply immediately and persist across launches. Thumbnail size and project folder controls appear only while enabled. By default, enabled previews are limited to source and temporary directories. To display screenshots elsewhere, enable **Load thumbnails from project folders**. macOS can then request access to the referenced folder.
 
 ## FAQ
 

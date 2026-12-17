@@ -25,22 +25,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var providers: Set<Provider> {
     Set(Provider.allCases.filter { !defaults.bool(forKey: "off." + $0.rawValue) })
   }
+  private let minimumPanelSize = NSSize(width: 330, height: 270)
+  func restoredFrame(on screen: NSRect) -> NSRect {
+    var frame = NSRect(x: screen.maxX - 620, y: screen.maxY - 380, width: 600, height: 354)
+    if let s = defaults.string(forKey: frameKey) {
+      var old = NSRectFromString(s)
+      old.size.width = max(minimumPanelSize.width, old.width)
+      old.size.height = max(minimumPanelSize.height, old.height)
+      if canDrag(old) {
+        frame = old
+      }
+    }
+    return frame
+  }
   func applicationDidFinishLaunching(_ note: Notification) {
     board.options = DisplayOptions(defaults)
     NSApp.setActivationPolicy(.accessory)
     let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
-    var frame = NSRect(x: screen.maxX - 620, y: screen.maxY - 380, width: 600, height: 354)
-    if let s = defaults.string(forKey: frameKey) {
-      let old = NSRectFromString(s)
-      if NSScreen.screens.contains(where: {
-        $0.visibleFrame.intersection(old).width >= 120
-          && $0.visibleFrame.intersection(old).height >= 40
-      }) {
-        frame = old
-      }
-    }
-    frame.size.width = max(330, frame.width)
-    frame.size.height = max(270, frame.height)
+    let frame = restoredFrame(on: screen)
     panel = PassivePanel(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel, .resizable],
       backing: .buffered, defer: false)
@@ -49,10 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     applyLevel()
     panel.becomesKeyOnlyIfNeeded = true
     panel.hidesOnDeactivate = false
-    panel.collectionBehavior = [
-      .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
-    ]
-    panel.minSize = NSSize(width: 330, height: 270)
+    panel.minSize = minimumPanelSize
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.isReleasedWhenClosed = false
@@ -79,6 +78,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     item.button?.action = #selector(statusClick)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     rebuildMenu()
+    if CommandLine.arguments.contains("--show") {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.preview() }
+    }
     if CommandLine.arguments.contains("--qa-settings-open") {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
         guard let self, let button = self.item.button else { return }
@@ -119,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if self.board.cards != frame.cards { self.board.cards = frame.cards }
         if self.board.status != frame.status { self.board.status = frame.status }
         if !frame.activity.subtracting(self.seen).isEmpty && !self.defaults.bool(forKey: "paused") {
-          self.show()
+          self.showAutomatically()
         }
         if self.hadWork && !frame.hasWork { self.hide() }
         self.seen = frame.activity
@@ -157,7 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     add(tr("menu.quiet"), #selector(quiet), !defaults.bool(forKey: "showChat"))
     menu.addItem(.separator())
-    add(tr("menu.images"), #selector(images), defaults.bool(forKey: "externalImages"))
+    add(tr("menu.thumbnails"), #selector(toggleThumbnails), board.options.showThumbnails)
+    if board.options.showThumbnails {
+      add(tr("menu.images"), #selector(images), defaults.bool(forKey: "externalImages"))
+    }
     add(tr("menu.login"), #selector(login), SMAppService.mainApp.status == .enabled)
     add(tr("menu.about"), #selector(about))
     add(tr("menu.quit"), #selector(quit))
@@ -167,6 +172,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private func applyLevel() {
     panel.isFloatingPanel = pinned
     panel.level = pinned ? .floating : .normal
+    // Only a pinned panel may enter other apps' full-screen spaces.
+    panel.collectionBehavior =
+      pinned
+      ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+      : [.canJoinAllSpaces, .stationary, .ignoresCycle]
   }
   @objc func toggleLock() {
     defaults.set(!locked, forKey: "locked")
@@ -186,12 +196,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func togglePin() {
     hover?.stop()
     defaults.set(!pinned, forKey: "keepOnTop")
+    let visible = panel.isVisible
+    if visible { panel.orderOut(nil) }
     applyLevel()
+    if visible { panel.orderFront(nil) }
     if locked { hover?.start() }
     rebuildMenu()
   }
+  func showAutomatically() {
+    // A new job should not raise an already visible, unpinned panel.
+    if pinned {
+      show()
+    } else if !panel.isVisible {
+      panel.orderFront(nil)
+      if locked { hover?.start() }
+    }
+  }
   @objc func show() {
-    if pinned { panel.orderFrontRegardless() } else { panel.orderFront(nil) }
+    // Explicit menu and preview requests also need to work while this app is inactive.
+    panel.orderFrontRegardless()
     if locked { hover?.start() }
   }
   @objc func hide() {
@@ -206,6 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func pause() {
     defaults.set(!defaults.bool(forKey: "paused"), forKey: "paused")
     rebuildMenu()
+  }
+  @objc func toggleThumbnails() {
+    updateFlag("showThumbnails")
+    if let start = previewStarted { drawPreview(start) }
+    settingsChanged()
   }
   @objc func images() {
     defaults.set(!defaults.bool(forKey: "externalImages"), forKey: "externalImages")
@@ -269,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         file, "read_file", ["path": file], start - Double(files.count - i),
         done: i < files.count - 1)
     }
-    if let url = Bundle.main.url(forResource: "PreviewChart", withExtension: "png") {
+    if board.options.showThumbnails, let url = Bundle.main.url(forResource: "PreviewChart", withExtension: "png") {
       job.preview = (url.path, 0)
     }
     let other = JobLiveState("notes", .gemini, start - 250)
@@ -319,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if !pinned { togglePin() }
     for key in Dial.allCases.map(\.rawValue) + Provider.allCases.map({ "off." + $0.rawValue })
       + [
-        "paused", "keepOnTop", "locked", "wavesOff", "showChat", "externalImages",
+        "paused", "keepOnTop", "locked", "wavesOff", "showChat", "externalImages", "showThumbnails",
         "displayLanguage",
       ]
     {
@@ -354,16 +382,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     forceNext = true
     refresh()
   }
-  @objc func rehome() {
-    guard let p = panel, let main = NSScreen.main else { return }
-    if NSScreen.screens.contains(where: {
-      $0.visibleFrame.intersection(p.frame).width >= 120
-        && $0.visibleFrame.intersection(p.frame).height >= 40
-    }) {
-      return
+  private func canDrag(_ frame: NSRect) -> Bool {
+    NSScreen.screens.contains {
+      let visible = $0.visibleFrame.intersection(DragStrip.region(in: frame))
+      return visible.width >= 120 && visible.height >= 24
     }
+  }
+  @objc func rehome() {
+    guard let p = panel, let main = NSScreen.main, !canDrag(p.frame) else { return }
     let r = main.visibleFrame
-    let size = NSSize(width: min(p.frame.width, r.width), height: min(p.frame.height, r.height))
+    let size = NSSize(
+      width: min(p.frame.width, r.width - 16), height: min(p.frame.height, r.height - 16))
     p.setFrame(
       NSRect(
         x: r.maxX - size.width - 8, y: r.maxY - size.height - 8, width: size.width,

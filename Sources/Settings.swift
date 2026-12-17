@@ -16,7 +16,7 @@ enum Dial: String, CaseIterable {
   }
   var initial: Int {
     switch self {
-    case .shade: return 10
+    case .shade: return 0
     case .typeSize: return 13
     case .thumbnail: return 100
     case .rows: return 12
@@ -31,13 +31,15 @@ enum Dial: String, CaseIterable {
   }
 }
 struct DisplayOptions: Equatable {
-  var shade = 10, typeSize = 13, thumbnail = 100, rows = 12, yellow = 3, red = 8, linger = 5
+  var shade = 0, typeSize = 13, thumbnail = 100, rows = 12, yellow = 3, red = 8, linger = 5
+  var showThumbnails = false
   var waves = true
   init() {}
   init(_ d: UserDefaults) {
     shade = Dial.shade.read(d)
     typeSize = Dial.typeSize.read(d)
     rows = Dial.rows.read(d)
+    showThumbnails = d.bool(forKey: "showThumbnails")
     thumbnail = Dial.thumbnail.read(d)
     yellow = Dial.yellow.read(d)
     red = max(yellow + 1, Dial.red.read(d))
@@ -149,7 +151,8 @@ private struct SettingsView: View {
           if tab == 0 {
             dial(.shade, "%")
             dial(.typeSize, " pt")
-            dial(.thumbnail, "%")
+            toggle("menu.thumbnails", board.options.showThumbnails, app.toggleThumbnails)
+            if board.options.showThumbnails { dial(.thumbnail, "%") }
             dial(.rows, "")
             toggle("set.waves", board.options.waves) { app.updateFlag("wavesOff") }
             HStack {
@@ -184,7 +187,9 @@ private struct SettingsView: View {
             }
             Divider()
             toggle("menu.quiet", !app.defaults.bool(forKey: "showChat"), app.quiet)
-            toggle("menu.images", app.defaults.bool(forKey: "externalImages"), app.images)
+            if board.options.showThumbnails {
+              toggle("menu.images", app.defaults.bool(forKey: "externalImages"), app.images)
+            }
             toggle("menu.login", app.loginEnabled, app.login)
           }
         }.padding(.horizontal, 3).padding(.vertical, 4)

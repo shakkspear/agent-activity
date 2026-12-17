@@ -120,6 +120,7 @@
 "menu.quiet" = "Claude 僅顯示工具活動";
 "menu.login" = "登入時啟動";
 "menu.quit" = "結束 Agent Activity";
+"menu.thumbnails" = "顯示縮圖";
 "menu.images" = "讀取專案目錄中的縮圖";
 "menu.lock" = "鎖定浮窗";
 "menu.unlock" = "解鎖浮窗";

@@ -120,6 +120,7 @@
 "menu.quiet" = "Claude 仅显示工具活动";
 "menu.login" = "登录时启动";
 "menu.quit" = "退出 Agent Activity";
+"menu.thumbnails" = "显示缩略图";
 "menu.images" = "读取项目目录中的缩略图";
 "menu.lock" = "锁定浮窗";
 "menu.unlock" = "解锁浮窗";

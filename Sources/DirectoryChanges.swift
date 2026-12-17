@@ -32,7 +32,12 @@ final class DirectoryChanges {
         inbox.lock.lock()
         defer { inbox.lock.unlock() }
         for i in 0..<count {
-          if flags[i] & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 {
+          // Moving a populated folder into a watched tree need not emit file events.
+          let movedDirectory = UInt32(
+            kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemRenamed)
+          if flags[i] & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0
+            || flags[i] & movedDirectory == movedDirectory
+          {
             inbox.overflow = true
           }
           guard let path = paths[i] as? String,
