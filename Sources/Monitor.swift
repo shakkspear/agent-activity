@@ -153,10 +153,16 @@ final class Monitor {
       s.children.sort { $0.job.startedAt < $1.job.startedAt }
       if s.status == .running, now - s.updated >= 900 { s.finish(.quiet, s.updated + 900) }
     }
-    let roots = jobs.values.filter {
-      $0.parent.isEmpty
-        && ($0.provider != .claude || !toolsOnly || $0.toolSeen || !$0.children.isEmpty)
+    func visibleRoot(_ job: JobLiveState) -> Bool {
+      guard job.parent.isEmpty else { return false }
+      guard toolsOnly && job.provider == .claude && !job.toolSeen else { return true }
+      // Keep prior usage in the tree without treating a finished agent from an
+      // earlier turn as evidence of tool use in a new conversation turn.
+      return job.descendants.contains {
+        $0.job.status == .running || ($0.job.endedAt ?? $0.job.updated) >= job.startedAt
+      }
     }
+    let roots = jobs.values.filter(visibleRoot)
     // Completion belongs to a turn, including a child that started and finished
     // between polls. A placeholder is presentation only, never a second turn.
     var active = [JobLiveState](), finished = [JobLiveState]()
@@ -197,7 +203,7 @@ final class Monitor {
     }
     for (id, prior) in batch {
       if let job = jobs[id] {
-        batch[id] = job.parent.isEmpty ? job : nil
+        batch[id] = visibleRoot(job) ? job : nil
       } else if prior.status == .running {
         prior.finish(.quiet, now)
       }
