@@ -145,6 +145,7 @@ extension AdapterTests {
     expect(!returned.hasWork && returned.activity.isEmpty, "Parent return cannot replay closed summary")
 
     try runClaudeFilter(temp)
+    try runGeminiParent(temp)
   }
 
   static func runClaudeFilter(_ temp: URL) throws {
@@ -209,5 +210,53 @@ extension AdapterTests {
     let active = try tick(9, plain)
     expect(active.cards.first?.running == true && active.cards.first?.tokens == tokenDisplay(13),
       "An active Claude child still keeps the new turn visible")
+  }
+
+  static func runGeminiParent(_ temp: URL) throws {
+    let paths = Locations(home: temp.appendingPathComponent("gemini-parent"), env: [:])
+    let chats = paths.gemini.appendingPathComponent("tmp/example/chats")
+    let parent = "1234abcd-1111-4000-8000-000000000000"
+    let collision = "1234abcd-2222-4000-8000-000000000000"
+    let children = chats.appendingPathComponent(parent)
+    try files.createDirectory(at: children, withIntermediateDirectories: true)
+    let now = Date().timeIntervalSince1970 - 30
+    func write(_ url: URL, _ id: String, _ title: String, _ t: Double, _ tokens: Int,
+      running: Bool = false) throws {
+      let messages: [Object] = [
+        ["sessionId": id, "projectHash": "sample"],
+        ["type": "user", "id": "q", "timestamp": t - 1, "content": title],
+        ["type": "gemini", "id": "a", "timestamp": t, "content": running ? "" : "Finished",
+          "tokens": ["total": tokens]],
+      ]
+      var data = Data()
+      for m in messages { data += try JSONSerialization.data(withJSONObject: m) + Data([10]) }
+      try data.write(to: url)
+      try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: t)],
+        ofItemAtPath: url.path)
+    }
+    let file = chats.appendingPathComponent("session-2025-01-02T08-00-1234abcd.jsonl")
+    let alternate = chats.appendingPathComponent("session-2025-01-02T08-00-1-1234abcd.jsonl")
+    let child = children.appendingPathComponent("worker.jsonl")
+    try write(file, collision, "Wrong parent", now - 1500, 90)
+    try write(child, "worker", "Worker", now, 3, running: true)
+    let engine = Monitor(paths)
+    func poll(_ t: Double) -> Snapshot {
+      engine.poll(now: now + t, enabled: [.gemini], toolsOnly: true, force: true)
+    }
+    expect(poll(0).cards.first?.title == tr("task.parent"),
+      "A short Gemini filename collision never supplies an unrelated parent")
+    try write(alternate, parent, "Original Gemini task", now - 1200, 10)
+    let found = poll(1)
+    expect(found.cards.count == 1 && found.cards.first?.title == "Original Gemini task"
+      && found.cards.first?.children.count == 1 && found.cards.first?.tokens == tokenDisplay(13),
+      "A Gemini child restores its archived parent by full session ID")
+    let fresh = Monitor(paths).poll(now: now + 1, enabled: [.gemini], toolsOnly: true)
+    expect(fresh.cards.first?.title == "Original Gemini task" && fresh.cards.first?.running == true,
+      "Cold start finds an old Gemini parent with a collision suffix")
+    try write(child, "worker", "Worker", now + 2, 5)
+    let finished = poll(2)
+    expect(finished.cards.first?.tokens == tokenDisplay(15)
+      && finished.cards.first?.running == false, "Gemini child summary retains both token counts")
+    expect(!poll(7).hasWork, "Gemini child summary closes on schedule")
   }
 }
