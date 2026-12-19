@@ -143,5 +143,71 @@ extension AdapterTests {
     expect(!hidden.hasWork, "Parent disappearance cannot prolong the summary")
     let returned = try poll(29, ["root": old, "kid": finalChild], 30)
     expect(!returned.hasWork && returned.activity.isEmpty, "Parent return cannot replay closed summary")
+
+    try runClaudeFilter(temp)
+  }
+
+  static func runClaudeFilter(_ temp: URL) throws {
+    let paths = Locations(home: temp.appendingPathComponent("claude-filter"), env: [:])
+    let project = paths.claude.appendingPathComponent("project")
+    try files.createDirectory(at: project, withIntermediateDirectories: true)
+    let sid = UUID().uuidString
+    let log = project.appendingPathComponent(sid + ".jsonl")
+    let now = Date().timeIntervalSince1970 - 10
+    let monitor = Monitor(paths)
+    var data = Data()
+    func tick(_ t: Double, _ event: Object) throws -> Snapshot {
+      var row = event
+      row["sessionId"] = sid
+      row["timestamp"] = now + t
+      data += try JSONSerialization.data(withJSONObject: row) + Data([10])
+      try data.write(to: log)
+      return monitor.poll(now: now + t, enabled: [.claude], toolsOnly: true, force: true)
+    }
+    let tool: Object = ["type": "assistant", "message": [
+      "id": "m1", "usage": ["input_tokens": 7],
+      "content": [["type": "tool_use", "id": "read", "name": "Read"]]]]
+    let first = try tick(0, tool)
+    expect(first.cards.first?.running == true, "Claude tool turn is visible")
+    let summary = try tick(1, ["type": "assistant", "message": ["stop_reason": "end_turn"]])
+    expect(summary.hasWork && summary.cards.first?.running == false,
+      "Finished Claude tool turn enters summary")
+    let chat = try tick(2, ["type": "user", "message": ["content": "A plain chat"]])
+    expect(!chat.hasWork && chat.activity.isEmpty,
+      "Claude tools-only hides plain chat during a previous summary")
+    let reply = try tick(3, ["type": "assistant", "message": [
+      "content": [["type": "text", "text": "Hello"]], "stop_reason": "end_turn"]])
+    expect(!reply.hasWork, "Claude tools-only keeps the plain reply out of the summary")
+    _ = try tick(4, ["type": "user", "message": ["content": "Next task"]])
+    let next = try tick(5, tool)
+    expect(next.cards.count == 1 && next.activity != first.activity,
+      "A subsequent Claude tool call opens the new turn")
+
+    let agents = project.appendingPathComponent(sid + "/subagents")
+    try files.createDirectory(at: agents, withIntermediateDirectories: true)
+    func agent(_ id: String, _ t: Double, running: Bool) throws {
+      var message: Object = ["id": "reply", "usage": ["output_tokens": 3]]
+      if !running { message["stop_reason"] = "end_turn" }
+      let event: Object = ["type": "assistant", "agentId": id, "sessionId": sid,
+        "timestamp": now + t, "message": message]
+      try (JSONSerialization.data(withJSONObject: event) + Data([10]))
+        .write(to: agents.appendingPathComponent("agent-\(id).jsonl"))
+    }
+    try agent("old", 5.5, running: false)
+    let end = try tick(6, ["type": "assistant", "message": ["stop_reason": "end_turn"]])
+    expect(end.cards.first?.tokens == tokenDisplay(10), "Claude includes finished child usage")
+    let plain: Object = ["type": "user", "message": ["content": "Another plain chat"]]
+    let ordinary = try tick(7, plain)
+    expect(!ordinary.hasWork && ordinary.activity.isEmpty,
+      "Finished Claude child from an earlier turn does not enable a plain chat")
+    let fresh = Monitor(paths).poll(now: now + 7, enabled: [.claude], toolsOnly: true)
+    expect(!fresh.hasWork, "Claude tools-only also ignores stale children on cold start")
+    let again = try tick(8, tool)
+    expect(again.cards.first?.tokens == tokenDisplay(10),
+      "Filtering a chat preserves Claude cumulative tokens")
+    try agent("active", 8.5, running: true)
+    let active = try tick(9, plain)
+    expect(active.cards.first?.running == true && active.cards.first?.tokens == tokenDisplay(13),
+      "An active Claude child still keeps the new turn visible")
   }
 }
