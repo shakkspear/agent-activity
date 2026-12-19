@@ -207,13 +207,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // A new job should not raise an already visible, unpinned panel.
     if pinned {
       show()
-    } else if !panel.isVisible {
+    } else {
+      rehome()
+      guard !panel.isVisible else { return }
       panel.orderFront(nil)
       if locked { hover?.start() }
     }
   }
   @objc func show() {
     // Explicit menu and preview requests also need to work while this app is inactive.
+    rehome()
     panel.orderFrontRegardless()
     if locked { hover?.start() }
   }

@@ -60,6 +60,10 @@ final class DragStrip: PanelHandle {
       NSPoint(
         x: frameAtStart.minX + p.x - pointAtStart.x, y: frameAtStart.minY + p.y - pointAtStart.y))
   }
+  override func mouseUp(with event: NSEvent) {
+    // Drag freely between displays, then recover if the strip is out of reach.
+    (window?.delegate as? AppDelegate)?.rehome()
+  }
 }
 final class ResizeGrip: PanelHandle {
   override func draw(_ dirtyRect: NSRect) {
