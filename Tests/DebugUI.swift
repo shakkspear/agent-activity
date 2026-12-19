@@ -95,6 +95,41 @@ extension AdapterTests {
       let recovered = panel.frame
       app.rehome()
       expect(panel.frame == recovered, "A reachable panel stays in place")
+
+      // Use in-process events and a transparent, nonactivating panel. Never move the pointer.
+      panel.alphaValue = 0
+      panel.delegate = app
+      app.toggleLock()
+      func reachable() -> Bool {
+        NSScreen.screens.contains { $0.visibleFrame.contains(DragStrip.region(in: panel.frame)) }
+      }
+      func mouse(_ type: NSEvent.EventType, at point: NSPoint) {
+        let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point),
+          modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+          eventNumber: 1, clickCount: 1, pressure: 1)!
+        panel.sendEvent(event)
+      }
+      let edge = NSScreen.screens.map(\.visibleFrame).max { $0.maxX < $1.maxX }!
+      let startPoint = NSPoint(x: panel.frame.minX + 9, y: panel.frame.maxY - 20)
+      let endPoint = NSPoint(x: edge.maxX - 1, y: edge.midY)
+      mouse(.leftMouseDown, at: startPoint)
+      mouse(.leftMouseDragged, at: endPoint)
+      expect(!reachable(), "Dragging to a display edge can leave the drag strip unreachable")
+      mouse(.leftMouseUp, at: endPoint)
+      expect(reachable(), "Releasing a stranded drag restores the panel")
+      let missing = NSPoint(x: edge.maxX + 100, y: edge.midY)
+      panel.setFrameOrigin(missing)
+      app.toggleLock()
+      app.show()
+      expect(reachable() && panel.ignoresMouseEvents && !panel.isKeyWindow,
+        "Show recovers an offscreen locked panel without taking focus")
+      app.hide()
+      app.togglePin()
+      panel.setFrameOrigin(missing)
+      app.showAutomatically()
+      expect(reachable() && panel.level == .normal && panel.ignoresMouseEvents,
+        "Automatic opening recovers an offscreen ordinary panel without pinning it")
+      app.hide()
     }
   }
 }

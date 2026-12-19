@@ -13,6 +13,7 @@ final class Monitor {
   private var activityTurns = [String: Double]()
   private var missingParents = [String: Double]()
   private var archived = [String: SourceFile]()
+  private var searchedGeminiParents = Set<String>()
   private var watcher: DirectoryChanges?
   private var previous = Set<Provider>(), lastClaudeFilter = true
   init(_ paths: Locations = Locations()) { self.paths = paths }
@@ -59,6 +60,7 @@ final class Monitor {
           && (now - $0.value.session.updated < 930 || retained.contains($0.value.session.jobID))
       }
       archived.removeAll(keepingCapacity: true)
+      searchedGeminiParents.removeAll(keepingCapacity: true)
       for f in files where cursors[f.url] == nil {
         guard let date = (try? f.url.resourceValues(forKeys: [.contentModificationDateKey]))?
           .contentModificationDate else { continue }
@@ -83,14 +85,10 @@ final class Monitor {
           id = known.parent
           continue
         }
-        guard let file = archived.removeValue(forKey: id) else { break }
-        let cursor = Cursor(file, now)
-        cursor.read()
-        let parent = cursor.session
-        guard parent.meaningful, parent.jobID == id else { break }
-        cursors[file.url] = cursor
-        jobs[id] = parent
-        id = parent.parent
+        guard let cursor = archivedParent(id, now: now) else { break }
+        cursors[cursor.file.url] = cursor
+        jobs[id] = cursor.session
+        id = cursor.session.parent
       }
     }
     if enabled.contains(.live) {
@@ -153,10 +151,16 @@ final class Monitor {
       s.children.sort { $0.job.startedAt < $1.job.startedAt }
       if s.status == .running, now - s.updated >= 900 { s.finish(.quiet, s.updated + 900) }
     }
-    let roots = jobs.values.filter {
-      $0.parent.isEmpty
-        && ($0.provider != .claude || !toolsOnly || $0.toolSeen || !$0.children.isEmpty)
+    func visibleRoot(_ job: JobLiveState) -> Bool {
+      guard job.parent.isEmpty else { return false }
+      guard toolsOnly && job.provider == .claude && !job.toolSeen else { return true }
+      // Keep prior usage in the tree without treating a finished agent from an
+      // earlier turn as evidence of tool use in a new conversation turn.
+      return job.descendants.contains {
+        $0.job.status == .running || ($0.job.endedAt ?? $0.job.updated) >= job.startedAt
+      }
     }
+    let roots = jobs.values.filter(visibleRoot)
     // Completion belongs to a turn, including a child that started and finished
     // between polls. A placeholder is presentation only, never a second turn.
     var active = [JobLiveState](), finished = [JobLiveState]()
@@ -197,7 +201,7 @@ final class Monitor {
     }
     for (id, prior) in batch {
       if let job = jobs[id] {
-        batch[id] = job.parent.isEmpty ? job : nil
+        batch[id] = visibleRoot(job) ? job : nil
       } else if prior.status == .running {
         prior.finish(.quiet, now)
       }
@@ -234,5 +238,31 @@ final class Monitor {
         Card($0, now, options)
       }, status: shown.isEmpty ? tr("board.wait") : status, activity: shown.isEmpty ? [] : keys)
     return snapshot
+  }
+
+  private func archivedParent(_ id: String, now: Double) -> Cursor? {
+    let candidates: [SourceFile]
+    if let file = archived.removeValue(forKey: id) {
+      candidates = [file]
+    } else if id.hasPrefix("gemini:"), searchedGeminiParents.insert(id).inserted {
+      // Gemini nests children under the full session ID, but names the main
+      // transcript session-<date>[-<collision>]-<first eight characters>.
+      // Probe matching filenames once per scan and verify the full ID inside.
+      let suffix = "-" + id.dropFirst("gemini:".count).prefix(8)
+      candidates = archived.values.filter {
+        $0.format == .gemini && $0.parent.isEmpty && $0.key.hasSuffix(suffix)
+      }
+    } else {
+      return nil
+    }
+    for file in candidates {
+      let cursor = Cursor(file, now)
+      cursor.read()
+      if cursor.session.meaningful && cursor.session.jobID == id {
+        archived.removeValue(forKey: file.key)
+        return cursor
+      }
+    }
+    return nil
   }
 }
