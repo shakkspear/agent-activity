@@ -45,7 +45,8 @@ enum CodexAdapter {
         s.finish(.failed, t)
       case "token_count":
         let u = (p["info"] as? Object)?["total_token_usage"] as? Object
-        if let total = number(u?["total_tokens"]) { s.total = total }
+        // After compaction this snapshot can trail the cumulative thread record.
+        if let total = number(u?["total_tokens"]) { s.total = max(s.total ?? 0, total) }
       default: break
       }
       s.flow.codex(e, time: t)
