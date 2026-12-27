@@ -11,7 +11,6 @@
 "model.unknown" = "Model pending";
 "token.count" = "%@ Token";
 "preview.alt" = "Webpage thumbnail";
-"tier.ultra" = "High effort";
 "file.read" = "Read file";
 "file.write" = "Write file";
 "file.edit" = "Edit file";
@@ -120,7 +119,7 @@
 "task.parent" = "Parent session";
 "menu.show" = "Show activity";
 "menu.hide" = "Hide activity";
-"menu.pause" = "Pause automatic pop-up";
+"menu.auto" = "Open for new jobs";
 "menu.protocol" = "Live protocol";
 "menu.quiet" = "Claude: tool activity only";
 "menu.login" = "Open at login";
@@ -150,7 +149,6 @@
 "set.system" = "System";
 "set.min" = "min";
 "set.sec" = "s";
-"set.auto" = "Show for new jobs";
 "set.lock" = "Lock panel";
 "set.chord" = "Control–Option–J also toggles the lock.";
 "set.preview" = "Preview panel";

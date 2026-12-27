@@ -71,15 +71,25 @@ final class SettingsPanel {
     window.hasShadow = true
     window.hidesOnDeactivate = false
     window.isReleasedWhenClosed = false
+    window.isRestorable = false
     window.becomesKeyOnlyIfNeeded = true
-    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]
     window.level = .popUpMenu
     window.contentView = host
     window.dismiss = { [weak self] in self?.close() }
   }
+  /// In another app's full-screen space this window opens out of sight on the desktops. Close it
+  /// so it is not waiting there later. The space is only known shortly after ordering in.
+  func closeIfUnseen(_ then: @escaping () -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+      guard let self, self.window.isVisible, !self.window.isOnActiveSpace else { return }
+      self.close()
+      then()
+    }
+  }
   func localize() { window.title = tr("set.title") }
   func containsScreenPoint(_ point: NSPoint) -> Bool { window.frame.contains(point) }
-  func toggle(at button: NSStatusBarButton, keyboard: Bool) {
+  func toggle(at button: NSStatusBarButton, keyboard: Bool, unseen: @escaping () -> Void = {}) {
     if window.isVisible {
       close()
       return
@@ -92,6 +102,7 @@ final class SettingsPanel {
     window.setFrameTopLeftPoint(NSPoint(x: x, y: min(rect.minY, safe.maxY) - 5))
     window.title = tr("set.title")
     if keyboard { window.makeKeyAndOrderFront(nil) } else { window.orderFrontRegardless() }
+    closeIfUnseen(unseen)
     if clickOutside == nil {
       clickOutside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])
       {
@@ -174,7 +185,7 @@ private struct SettingsView: View {
             dial(.yellow, " " + tr("set.min"))
             dial(.red, " " + tr("set.min"))
             dial(.linger, " " + tr("set.sec"))
-            toggle("set.auto", !app.defaults.bool(forKey: "paused"), app.pause)
+            toggle("menu.auto", app.autoOpen, app.toggleAutoOpen)
             toggle("menu.pin", app.pinned, app.togglePin)
             toggle("set.lock", app.locked, app.toggleLock)
             Text(app.shortcutAvailable ? tr("set.chord") : tr("menu.shortcutBusy"))

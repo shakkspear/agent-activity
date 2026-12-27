@@ -27,7 +27,7 @@ enum AdapterTests {
       codex.jobID == "codex:sample-rollout" && codex.briefTitle == "Check the tide table",
       "Codex identity and title")
     expect(
-      codex.reportedTokens == 54 && codex.isUltra && !codex.flow.rows.isEmpty,
+      codex.reportedTokens == 54 && codex.effortName == "High" && !codex.flow.rows.isEmpty,
       "Codex cumulative tokens, reasoning and action")
     CodexAdapter.read(
       ["type": "token_usage_record", "payload": ["thread_token_usage": ["total_tokens": 70]]],
@@ -227,8 +227,8 @@ enum AdapterTests {
     expect(!panel.ignoresMouseEvents && panel.level == .floating, "Unlocked floating panel")
     delegate.togglePin()
     expect(!panel.ignoresMouseEvents && panel.level == .normal, "Unlocked normal panel")
-    delegate.pause()
-    expect(preferences.bool(forKey: "paused"), "Pause automatic opening")
+    delegate.toggleAutoOpen()
+    expect(delegate.autoOpen, "Automatic opening is opt-in")
     panel.alphaValue = 0
     delegate.show()
     expect(panel.isVisible && !panel.isKeyWindow, "Menu show preserves keyboard focus")
@@ -302,6 +302,8 @@ enum AdapterTests {
     try runCursor(temp)
     try runBoard(temp)
     try runDebugUI(temp)
+    try runWindow(temp)
+    runEffort()
     try runDebugData(temp)
     try runIntegration(temp)
     try runDisplay(temp)

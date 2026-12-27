@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [Event protocol](PROTOCOL.md) · [MIT license](LICENSE)
 
-A macOS menu bar app that brings active Codex, Claude Code and Gemini sessions into one floating glass panel. Start your CLI as usual. When it writes a new session, the panel opens without moving keyboard focus.
+A macOS menu bar app that brings active Codex, Claude Code and Gemini sessions into one floating glass panel. Start your CLI as usual. The app waits in the menu bar and tracks new sessions quietly. Open the panel when you want to look, or let new jobs open it for you. Neither moves keyboard focus.
 
 ![Agent Activity with Codex, Claude and Gemini on one glass panel](docs/images/readme-hero-en.png)
 
@@ -12,7 +12,7 @@ A macOS menu bar app that brings active Codex, Claude Code and Gemini sessions i
 
 [See the full Retina capture](docs/images/running.png) · [Same scene on a dark chart](docs/images/running-night.png)
 
-Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. A high reasoning setting animates a particle wave. The parent clock runs until the last member finishes. The summary countdown starts at that point. Local screenshot thumbnails are optional. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
+Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. The reasoning level appears as reported in the log: Low, Medium, High, xHigh, Max or Ultra. xHigh and above animate a particle wave. The parent clock runs until the last member finishes. The summary countdown starts at that point. Local screenshot thumbnails are optional. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
 
 | Child agents | Three minutes idle | Eight minutes idle |
 |---|---|---|
@@ -46,7 +46,7 @@ Click the **waveform to the right of the notch** to open Settings. Changes apply
 |---|---|---|
 | Glass darkness, reading size, thumbnail visibility and scale, visible action count, particle wave and interface language | Amber and red idle thresholds, summary duration, automatic opening, keep on top and lock | Codex, Claude, Gemini and the local event protocol, Claude tools-only filter, project thumbnails and Open at Login |
 
-Choose **Preview panel** while idle for two local sample jobs. The preview runs for 20 seconds, then shows the summary for the duration you selected. Incoming work replaces the sample. **Restore defaults** resets the display and monitoring preferences. Window position and the system login item keep their own settings. The **…** button contains Show, Hide, About and Quit. Right-click the waveform for quick commands or choose **Settings** there for keyboard navigation. Use Tab, arrow keys, Space and Escape.
+Choose **Preview panel** while idle for two local sample jobs. The preview runs for 20 seconds, then shows the summary for the duration you selected. Incoming work replaces the sample, and the panel then stays until you close it. **Restore defaults** resets the display and monitoring preferences. Window position and the system login item keep their own settings. The **…** button contains Show, Hide, About and Quit. Right-click the waveform for quick commands or choose **Settings** there for keyboard navigation. Use Tab, arrow keys, Space and Escape.
 
 ![Appearance controls beneath the real menu bar icon](docs/images/settings.png)
 
@@ -54,7 +54,9 @@ The **Behavior** page contains the amber/red thresholds, summary duration, autom
 
 ![Behavior controls for idle alerts and the panel](docs/images/settings-behavior.png)
 
-By default, three minutes of inactivity produces an amber warning, eight minutes produces a red warning, and the summary lasts five seconds. Set amber to 1–12 minutes and red to 2–14 minutes. Adjusting one preserves a gap of at least one minute. Sessions go quiet after 15 minutes. All sources start enabled; automatic opening is on and login is opt-in.
+By default, three minutes of inactivity produces an amber warning, eight minutes produces a red warning, and the summary lasts five seconds. Set amber to 1–12 minutes and red to 2–14 minutes. Adjusting one preserves a gap of at least one minute. Sessions go quiet after 15 minutes. All sources start enabled; automatic opening and login are opt-in.
+
+Launching the app shows only its menu bar icon. **Open for new jobs** is off by default, in both the menu and **Settings → Behavior**. With it on, a job that starts opens the panel, which closes again after the summary. If you close the panel yourself, it stays closed until every current job has ended. A panel you opened with **Show activity** stays until you close it, whatever the jobs do. After you quit, the app comes back only if you open it or have turned on Open at Login.
 
 ## Locking and window level
 
@@ -64,7 +66,7 @@ Hover over the upper-right lock and click it to let clicks, scrolling and drags 
 
 [See a real click passing through the locked panel](docs/images/click-through.png)
 
-**Keep on top** is enabled initially. Turn it off to let ordinary windows cover the panel. Automatic opening keeps keyboard focus in your current app. Locking and window level are remembered independently.
+**Keep on top** is enabled initially. Turn it off to let ordinary windows cover the panel. Pinned or not, the panel, its lock badge and the settings window appear on every desktop and never in another app’s full-screen space. There, clicking the waveform opens the quick menu instead of settings. Automatic opening keeps keyboard focus in your current app. Locking and window level are remembered independently.
 
 ## Local sources
 

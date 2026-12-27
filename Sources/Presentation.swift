@@ -75,6 +75,16 @@ func modelDisplayName(_ id: String) -> String {
   return parts.joined(separator: " ")
 }
 
+/// Command-line names in every interface language. Unknown levels are shown as written.
+func effortDisplayName(_ raw: String) -> String {
+  let level = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+  let names = [
+    "low": "Low", "medium": "Medium", "high": "High", "xhigh": "xHigh", "max": "Max",
+    "ultra": "Ultra",
+  ]
+  return names[level.lowercased()] ?? level
+}
+
 func tokenDisplay(_ raw: Int?) -> String {
   guard let n = raw, n >= 0 else { return tr("token.count", "—") }
   func compact(_ scale: Int, _ digits: Int, _ suffix: String) -> String {

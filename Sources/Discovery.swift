@@ -180,6 +180,10 @@ final class Cursor {
       return
     }
     func parse(_ data: Data) {
+      if session.codexHistoryRemaining > 0 {
+        session.codexHistoryRemaining -= 1
+        return
+      }
       guard let e = (try? JSONSerialization.jsonObject(with: data)) as? Object else { return }
       let t = timestamp(e["timestamp"] ?? e["created_at"], stamp)
       switch file.format {
@@ -191,12 +195,18 @@ final class Cursor {
     }
     // Keep startup bounded for multi-gigabyte transcripts. Preserve identity and the first prompt.
     if offset == 0, size > 8 * 1024 * 1024 {
-      if let head = try? handle.read(upToCount: 256 * 1024) {
+      let header = 256 * 1024
+      // Codex may place the first child assignment after several hundred KiB of copied history.
+      if let head = try? handle.read(upToCount: file.format == .codex ? 2 * header : header) {
         for line in head.split(separator: 10, omittingEmptySubsequences: false).dropLast() {
+          if line.endIndex >= header,
+            session.codexAgentPath.isEmpty || !session.briefTitle.isEmpty { break }
           parse(Data(line))
         }
       }
       session.partial = true
+      // The gap breaks ordinal counting. Never discard the tail using a header-relative count.
+      session.codexHistoryRemaining = 0
       offset = size - 4 * 1024 * 1024
       skipping = true
     }
@@ -213,6 +223,7 @@ final class Cursor {
             carry = Data()
             skipping = true
             session.partial = true
+            if session.codexHistoryRemaining > 0 { session.codexHistoryRemaining -= 1 }
           } else {
             carry.append(chunk[start..<end])
           }

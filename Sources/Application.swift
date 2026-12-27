@@ -11,6 +11,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var commands = NSMenu()
   var settingsPanel: SettingsPanel?
   private var previewStarted: Double?
+  /// Who opened the panel. Only a job or preview window may close by itself.
+  private enum Opener { case user, preview, job }
+  private var opener: Opener?
+  /// The user closed the panel during the current batch, so jobs may not reopen it.
+  private var dismissed = false
+  private var closedAt = -Double.infinity
+  /// Only a job that starts later may open the panel. Launch, wake, closing it and changed
+  /// settings move this forward, so a job that was already running never counts as new, however
+  /// late it is discovered and whichever poll was in flight.
+  private var opensAfter = Date().timeIntervalSince1970
+  /// Changed settings can hide a batch that is still running. Its empty snapshot is not an end.
+  private var filterChanged = false
+  static let autoOpenKey = "openForNewJobs"
+  var autoOpen: Bool { defaults.bool(forKey: Self.autoOpenKey) }
   var shortcutAvailable: Bool { shortcut != nil }
   var loginEnabled: Bool { SMAppService.mainApp.status == .enabled }
   var locked: Bool { defaults.bool(forKey: "locked") }
@@ -38,9 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     return frame
   }
-  func applicationDidFinishLaunching(_ note: Notification) {
-    board.options = DisplayOptions(defaults)
-    NSApp.setActivationPolicy(.accessory)
+  func applicationWillFinishLaunching(_ note: Notification) {
+    // Quit means quit. Only Open at Login may start the app again.
+    NSApp.disableRelaunchOnLogin()
+  }
+  /// Opening an already running copy must not reveal any window.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    false
+  }
+  /// Builds the panel without showing it.
+  func makePanel() {
     let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
     let frame = restoredFrame(on: screen)
     panel = PassivePanel(
@@ -55,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.isReleasedWhenClosed = false
+    panel.isRestorable = false
     panel.hasShadow = true
     panel.delegate = self
     let surface = Surface(board: board)
@@ -62,6 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     surface.installLock(target: self, action: #selector(toggleLock))
     hover = LockedHover(panel: panel, target: self, action: #selector(toggleLock))
     panel.ignoresMouseEvents = locked
+  }
+  func applicationDidFinishLaunching(_ note: Notification) {
+    board.options = DisplayOptions(defaults)
+    NSApp.setActivationPolicy(.accessory)
+    makePanel()
     shortcut = LockShortcut { [weak self] in self?.toggleLock() }
     panel.contextMenu = { [weak self] in self?.commands.copy() as? NSMenu }
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -102,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let version = revision
     let force = forceNext
     forceNext = false
+    let refiltered = filterChanged
+    filterChanged = false
     worker.async { [weak self] in
       guard let self else { return }
       let frame = self.monitor.poll(
@@ -110,24 +139,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       DispatchQueue.main.async {
         self.busy = false
         guard self.revision == version else {
+          if refiltered { self.filterChanged = true }
           self.refresh()
           return
         }
-        if let started = self.previewStarted {
-          if !frame.hasWork, self.drawPreview(started) { return }
-          self.previewStarted = nil
-          if !frame.hasWork { self.hide() }
-        }
-        if self.board.cards != frame.cards { self.board.cards = frame.cards }
-        if self.board.status != frame.status { self.board.status = frame.status }
-        if !frame.activity.subtracting(self.seen).isEmpty && !self.defaults.bool(forKey: "paused") {
-          self.showAutomatically()
-        }
-        if self.hadWork && !frame.hasWork { self.hide() }
-        self.seen = frame.activity
-        self.hadWork = frame.hasWork
+        self.accept(frame, refiltered: refiltered)
       }
     }
+  }
+  private func accept(_ frame: Snapshot, refiltered: Bool) {
+    if let started = previewStarted {
+      if !frame.hasWork, drawPreview(started) { return }
+      previewStarted = nil
+      if opener == .preview {
+        // Real work takes over a window the user opened, so it is now theirs to close.
+        if frame.hasWork { opener = .user } else { conceal() }
+      }
+    }
+    if board.cards != frame.cards { board.cards = frame.cards }
+    if board.status != frame.status { board.status = frame.status }
+    // Activity keys end in the start time of the turn.
+    func start(_ key: String) -> Double {
+      Double(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) ?? 0
+    }
+    // The job behind a closed panel may only be discovered afterwards.
+    if frame.activity.contains(where: { start($0) <= closedAt }) { dismissed = true }
+    let isNew = frame.activity.subtracting(seen).contains { start($0) > opensAfter }
+    if isNew && autoOpen && !dismissed { showAutomatically() }
+    if !frame.hasWork {
+      if hadWork && !refiltered { dismissed = false }
+      if opener == .job { conceal() }
+    }
+    seen = frame.activity
+    hadWork = frame.hasWork
   }
   func rebuildMenu() {
     let menu = NSMenu()
@@ -149,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       lockItem.toolTip = tr("menu.shortcutBusy")
     }
     add(tr("menu.pin"), #selector(togglePin), pinned)
-    add(tr("menu.pause"), #selector(pause), defaults.bool(forKey: "paused"))
+    add(tr("menu.auto"), #selector(toggleAutoOpen), autoOpen)
     menu.addItem(.separator())
     for p in Provider.allCases {
       add(
@@ -172,11 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private func applyLevel() {
     panel.isFloatingPanel = pinned
     panel.level = pinned ? .floating : .normal
-    // Only a pinned panel may enter other apps' full-screen spaces.
-    panel.collectionBehavior =
-      pinned
-      ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-      : [.canJoinAllSpaces, .stationary, .ignoresCycle]
+    panel.collectionBehavior = .everyDesktop
   }
   @objc func toggleLock() {
     defaults.set(!locked, forKey: "locked")
@@ -204,24 +244,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     rebuildMenu()
   }
   func showAutomatically() {
-    // A new job should not raise an already visible, unpinned panel.
-    if pinned {
-      show()
-    } else {
-      rehome()
-      guard !panel.isVisible else { return }
-      panel.orderFront(nil)
-      if locked { hover?.start() }
-    }
+    rehome()
+    // A new job should not raise a visible panel or take over one the user opened.
+    guard !panel.isVisible else { return }
+    opener = .job
+    if pinned { panel.orderFrontRegardless() } else { panel.orderFront(nil) }
+    if locked { hover?.start() }
   }
   @objc func show() {
     // Explicit menu and preview requests also need to work while this app is inactive.
+    opener = .user
+    dismissed = false
+    closedAt = -.infinity
     rehome()
     panel.orderFrontRegardless()
     if locked { hover?.start() }
   }
+  /// The user closes the panel. It stays closed for the rest of the current batch.
   @objc func hide() {
+    if hadWork { dismissed = true }
+    closedAt = Date().timeIntervalSince1970
+    opensAfter = closedAt
+    conceal()
+  }
+  private func conceal() {
     previewStarted = nil
+    opener = nil
     hover?.stop()
     panel.orderOut(nil)
   }
@@ -229,8 +277,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Agent Activity"])
   }
   @objc func quit() { NSApp.terminate(nil) }
-  @objc func pause() {
-    defaults.set(!defaults.bool(forKey: "paused"), forKey: "paused")
+  @objc func toggleAutoOpen() {
+    defaults.set(!autoOpen, forKey: Self.autoOpenKey)
+    opensAfter = Date().timeIntervalSince1970
     rebuildMenu()
   }
   @objc func toggleThumbnails() {
@@ -266,20 +315,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     guard let button = item.button else { return }
     if NSApp.currentEvent?.type == .rightMouseUp {
       settingsPanel?.close()
-      commands.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
+      popUpMenu(at: button)
       return
     }
     if settingsPanel == nil { settingsPanel = SettingsPanel(delegate: self) }
     let keyboard = NSApp.currentEvent?.type != .leftMouseUp
-    settingsPanel?.toggle(at: button, keyboard: keyboard)
+    // Settings stay out of full-screen spaces, so the icon offers its menu there instead.
+    settingsPanel?.toggle(at: button, keyboard: keyboard) { [weak self] in
+      self?.popUpMenu(at: button)
+    }
+  }
+  private func popUpMenu(at button: NSStatusBarButton) {
+    commands.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
   }
   func preview() {
+    let alreadyOpen = opener == .user || opener == .job
     if !hadWork {
       let start = Date().timeIntervalSince1970
       previewStarted = start
       _ = drawPreview(start)
     }
     show()
+    if previewStarted != nil && !alreadyOpen { opener = .preview }
   }
   @discardableResult private func drawPreview(_ start: Double) -> Bool {
     let now = Date().timeIntervalSince1970
@@ -350,8 +407,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if !pinned { togglePin() }
     for key in Dial.allCases.map(\.rawValue) + Provider.allCases.map({ "off." + $0.rawValue })
       + [
-        "paused", "keepOnTop", "locked", "wavesOff", "showChat", "externalImages", "showThumbnails",
-        "displayLanguage",
+        // "paused" is the switch from 0.6. It is never read, only cleaned up here.
+        Self.autoOpenKey, "paused", "keepOnTop", "locked", "wavesOff", "showChat",
+        "externalImages", "showThumbnails", "displayLanguage",
       ]
     {
       defaults.removeObject(forKey: key)
@@ -362,6 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func settingsChanged() {
     revision += 1
     forceNext = true
+    filterChanged = true
+    opensAfter = Date().timeIntervalSince1970
     rebuildMenu()
     refresh()
   }
@@ -383,6 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func woke() {
     rehome()
     forceNext = true
+    opensAfter = Date().timeIntervalSince1970
     refresh()
   }
   private func canDrag(_ frame: NSRect) -> Bool {

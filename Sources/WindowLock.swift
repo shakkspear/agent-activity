@@ -1,6 +1,13 @@
 import AppKit
 import Carbon.HIToolbox
 
+extension NSWindow.CollectionBehavior {
+  /// Every desktop, never another app's full-screen space, whatever the window level.
+  /// Leaving out fullScreenAuxiliary is not enough: an accessory app's canJoinAllSpaces window
+  /// still joins full-screen spaces unless fullScreenNone is set. fullScreenPrimary joins them too.
+  static let everyDesktop: Self = [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
+}
+
 /// Only the registered chord is delivered. No keyboard monitor or Accessibility access is needed.
 final class LockShortcut {
   private var registration: EventHotKeyRef?
@@ -130,7 +137,10 @@ final class LockedHover {
     let point = NSEvent.mouseLocation
     let now = ProcessInfo.processInfo.systemUptime
     let rect = LockControl.frame(in: panel.frame)
-    if panel.frame.contains(point) || (shown && rect.insetBy(dx: -6, dy: -6).contains(point)) {
+    // While a full-screen space is active the panel is elsewhere, so the pointer is not over it.
+    if panel.isOnActiveSpace,
+      panel.frame.contains(point) || (shown && rect.insetBy(dx: -6, dy: -6).contains(point))
+    {
       left = nil
       if entered == nil { entered = now }
       if shown {
