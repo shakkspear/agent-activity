@@ -19,6 +19,7 @@ enum EngineTests {
     codexUsage()
     codexFailure()
     try claudeInterruptions()
+    claudeCompactSummary()
     print("\(checks) checks, \(failures) failures")
     if failures != 0 { exit(1) }
   }
@@ -103,6 +104,21 @@ enum EngineTests {
       check(job.status == .running && job.startedAt == start + 4,
         "Matching text in a real user prompt starts a new turn")
     }
+  }
+
+  static func claudeCompactSummary() {
+    let job = JobLiveState("claude:sample", .claude, 1)
+    job.begin(1)
+    job.tool("x", "Read", nil, 2)
+    let summary: Object = ["type": "user", "sessionId": "sample", "isCompactSummary": true,
+      "message": ["content": "Synthetic history"]]
+    ClaudeAdapter.read(summary, into: job, at: 3)
+    check(job.startedAt == 1 && job.toolSeen && job.turn == 1,
+      "Claude compaction preserves the running tool turn")
+    job.finish(.done, 4)
+    ClaudeAdapter.read(summary, into: job, at: 5)
+    check(job.status == .done && job.endedAt == 4 && job.turn == 1,
+      "Claude compaction cannot reopen a finished task")
   }
 }
 #endif

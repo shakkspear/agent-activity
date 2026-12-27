@@ -24,7 +24,7 @@ enum ClaudeAdapter {
       }
       let results = content.filter { $0["type"] as? String == "tool_result" }
       if results.isEmpty {
-        guard e["isMeta"] as? Bool != true else { return }
+        guard e["isMeta"] as? Bool != true, e["isCompactSummary"] as? Bool != true else { return }
         let title = textContent(msg["content"])
         guard !title.isEmpty else { return }
         s.begin(t, title)
