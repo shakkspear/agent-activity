@@ -13,6 +13,15 @@ enum ClaudeAdapter {
     let content = msg["content"] as? [Object] ?? []
     switch e["type"] as? String {
     case "user":
+      // Claude writes cancellation markers as synthetic user messages.
+      if e["rowSource"] as? String == "harness",
+        e["interruptedBySystem"] as? Bool == true || e["interruptedByCancel"] as? Bool == true
+          || e["interruptedMessageId"] is String
+      {
+        s.event(t)
+        s.finish(.failed, t)
+        return
+      }
       let results = content.filter { $0["type"] as? String == "tool_result" }
       if results.isEmpty {
         guard e["isMeta"] as? Bool != true else { return }

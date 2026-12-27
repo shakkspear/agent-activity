@@ -18,6 +18,7 @@ enum EngineTests {
   static func main() throws {
     codexUsage()
     codexFailure()
+    try claudeInterruptions()
     print("\(checks) checks, \(failures) failures")
     if failures != 0 { exit(1) }
   }
@@ -52,6 +53,56 @@ enum EngineTests {
       "type": "task_complete", "error": NSNull(),
     ]], into: s, at: 7)
     check(s.status == .done, "A null error on the next turn still means success")
+  }
+
+  static func claudeInterruptions() throws {
+    let sid = UUID().uuidString
+    let files = FileManager.default
+    let home = files.temporaryDirectory.appendingPathComponent(sid)
+    let paths = Locations(home: home, env: [:])
+    let project = paths.claude.appendingPathComponent("example")
+    let agents = project.appendingPathComponent(sid + "/subagents")
+    try files.createDirectory(at: agents, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: home) }
+    let start = Date().timeIntervalSince1970 - 60
+    let tool: Object = ["type": "assistant", "sessionId": sid, "timestamp": start,
+      "message": ["content": [["type": "tool_use", "name": "Read", "id": "x"]]]]
+    let done: Object = ["type": "assistant", "sessionId": sid, "timestamp": start + 2,
+      "message": ["stop_reason": "end_turn"]]
+    func line(_ e: Object) throws -> Data { try JSONSerialization.data(withJSONObject: e) + Data([10]) }
+    try (line(tool) + line(done)).write(to: project.appendingPathComponent(sid + ".jsonl"))
+    let url = agents.appendingPathComponent("agent-kid.jsonl")
+    try line(tool).write(to: url)
+    let m = Monitor(paths)
+    func tick(_ t: Double) -> Snapshot {
+      m.poll(now: start + t, enabled: [.claude], toolsOnly: true)
+    }
+    check(tick(3).cards.first?.running == true, "Claude child outlives the finished root")
+    let interruption: Object = ["type": "user", "sessionId": sid, "rowSource": "harness",
+      "interruptedBySystem": true, "timestamp": start + 4,
+      "message": ["content": [["type": "text", "text": "[Request interrupted by user]"]]]]
+    let handle = try FileHandle(forWritingTo: url)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: line(interruption))
+    try handle.close()
+    let card = tick(6).cards.first
+    check(card?.running == false && card?.children.first?.status == .failed
+      && card?.elapsed == formatElapsed(4), "Interrupted Claude child stops the group clock")
+    check(!tick(9).hasWork, "Interruption ends the summary without waiting for silence")
+    for key in ["interruptedByCancel", "interruptedMessageId"] {
+      let job = JobLiveState("claude:" + sid, .claude, start)
+      ClaudeAdapter.read(tool, into: job, at: start)
+      var event = interruption
+      event["interruptedBySystem"] = nil
+      event[key] = key == "interruptedMessageId" ? "msg" as Any : true
+      ClaudeAdapter.read(event, into: job, at: start + 3)
+      check(job.status == .failed && job.toolSeen && job.startedAt == start,
+        "Claude \(key) terminates the original tool turn")
+      ClaudeAdapter.read(["sessionId": sid, "type": "user", "message": event["message"]!],
+        into: job, at: start + 4)
+      check(job.status == .running && job.startedAt == start + 4,
+        "Matching text in a real user prompt starts a new turn")
+    }
   }
 }
 #endif
