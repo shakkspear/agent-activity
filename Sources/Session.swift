@@ -32,12 +32,16 @@ func timestamp(_ value: Any?, _ fallback: Double) -> Double {
   return t.isFinite && t > 0 ? min(t, Date().timeIntervalSince1970 + 1) : fallback
 }
 final class JobLiveState {
+  enum Wake { case at(Double), nextEvent }
+  /// Set once a finished session may be woken. Its next answer begins a new turn.
+  var wake: Wake?
   var jobID: String
   let provider: Provider
   var source: String, tier = "", model = "", account = "", briefTitle = "", nickname = "",
     parent = "", effort = ""
   var status: JobStatus = .running
   var startedAt: Double, updated: Double, endedAt: Double?, failReason: String?
+  private var measuredStart: Double?
   var flow = ActivityFlow()
   var preview = (path: "", modified: 0.0)
   var total: Int?, usage: [String: Int] = [:], partial = false
@@ -45,6 +49,7 @@ final class JobLiveState {
   var toolSeen = false, meaningful = false, turn = 0
   var children: [ChildLink] = [], claims: [String: String] = [:]
   var hasSessionMeta = false
+  var codexAgentPath = "", codexHistoryRemaining = 0
   var cwd = "", imageRequest: URL?
   var currentAction: String { flow.rows.last?.text ?? tr("job.thinking") }
   var reportedTokens: Int? {
@@ -74,6 +79,8 @@ final class JobLiveState {
   func begin(_ t: Double, _ title: String = "") {
     turn += 1
     startedAt = t
+    measuredStart = nil
+    wake = nil
     updated = t
     meaningful = true
     endedAt = nil
@@ -81,7 +88,11 @@ final class JobLiveState {
     status = .running
     if briefTitle.isEmpty && !title.isEmpty { briefTitle = singleLineTrim(title, limit: 110) }
   }
-  func finish(_ result: JobStatus, _ t: Double) {
+  func finish(_ result: JobStatus, _ t: Double, durationMS: Int? = nil) {
+    // A bounded read can miss the latest turn start. Keep startedAt stable for popup identity.
+    if partial, let ms = durationMS, Double(ms) <= t * 1000 {
+      measuredStart = t - Double(ms) / 1000
+    }
     status = result
     endedAt = t
     updated = t
@@ -107,7 +118,10 @@ final class JobLiveState {
     }
     return end
   }
-  func elapsedSeconds(now: Double) -> Int { Int(max(0, (endedAt ?? now) - startedAt)) }
+  func elapsedSeconds(now: Double, includingChildren: Bool = false) -> Int {
+    let end = includingChildren ? groupEndedAt : endedAt
+    return Int(max(0, (end ?? now) - (measuredStart ?? startedAt)))
+  }
   func tool(
     _ id: String, _ name: String, _ args: Any?, _ time: Double, done: Bool = false,
     failed: Bool = false

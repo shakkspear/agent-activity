@@ -59,7 +59,7 @@ struct Card: Identifiable, Equatable {
     case .running:
       action = displayJob.stallBadge(now: now, options: options) ?? displayJob.currentAction
     }
-    elapsed = formatElapsed(Int(max(0, (j.groupEndedAt ?? now) - j.startedAt)))
+    elapsed = formatElapsed(j.elapsedSeconds(now: now, includingChildren: true))
     let nested = j.descendants
     children = nested.map { ChildRow($0, now, options) }
     childWarning =
