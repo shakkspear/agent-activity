@@ -1,6 +1,4 @@
-// Standalone runner because test.sh compiles an explicit list of test files.
-// mkdir -p build && swiftc -D APP_TEST -D ENGINE_TEST -swift-version 5 -target "$(uname -m)-apple-macos26.0" Sources/*.swift Tests/EngineTests.swift -o build/engine-tests
-// ACTIVITY_RESOURCES="$PWD/Resources" build/engine-tests -AppleLanguages '(en)'
+// A second program with its own entry point. test.sh builds and runs both.
 #if ENGINE_TEST
 import Foundation
 

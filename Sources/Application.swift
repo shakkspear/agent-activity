@@ -16,8 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   private var opener: Opener?
   /// The user closed the panel during the current batch, so jobs may not reopen it.
   private var dismissed = false
-  /// The next snapshot is a baseline (launch, wake, changed settings), not a new job.
-  private var baseline = true
+  private var closedAt = -Double.infinity
+  /// Only a job that starts later may open the panel. Launch, wake, closing it and changed
+  /// settings move this forward, so a job that was already running never counts as new, however
+  /// late it is discovered and whichever poll was in flight.
+  private var opensAfter = Date().timeIntervalSince1970
+  /// Changed settings can hide a batch that is still running. Its empty snapshot is not an end.
+  private var filterChanged = false
   static let autoOpenKey = "openForNewJobs"
   var autoOpen: Bool { defaults.bool(forKey: Self.autoOpenKey) }
   var shortcutAvailable: Bool { shortcut != nil }
@@ -124,8 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let version = revision
     let force = forceNext
     forceNext = false
-    let settling = baseline
-    baseline = false
+    let refiltered = filterChanged
+    filterChanged = false
     worker.async { [weak self] in
       guard let self else { return }
       let frame = self.monitor.poll(
@@ -134,15 +139,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       DispatchQueue.main.async {
         self.busy = false
         guard self.revision == version else {
-          if settling { self.baseline = true }
+          if refiltered { self.filterChanged = true }
           self.refresh()
           return
         }
-        self.accept(frame, settling: settling)
+        self.accept(frame, refiltered: refiltered)
       }
     }
   }
-  private func accept(_ frame: Snapshot, settling: Bool) {
+  private func accept(_ frame: Snapshot, refiltered: Bool) {
     if let started = previewStarted {
       if !frame.hasWork, drawPreview(started) { return }
       previewStarted = nil
@@ -153,10 +158,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     if board.cards != frame.cards { board.cards = frame.cards }
     if board.status != frame.status { board.status = frame.status }
-    let started = !frame.activity.subtracting(seen).isEmpty
-    if started && !settling && autoOpen && !dismissed { showAutomatically() }
+    // Activity keys end in the start time of the turn.
+    func start(_ key: String) -> Double {
+      Double(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) ?? 0
+    }
+    // The job behind a closed panel may only be discovered afterwards.
+    if frame.activity.contains(where: { start($0) <= closedAt }) { dismissed = true }
+    let isNew = frame.activity.subtracting(seen).contains { start($0) > opensAfter }
+    if isNew && autoOpen && !dismissed { showAutomatically() }
     if !frame.hasWork {
-      dismissed = false
+      if hadWork && !refiltered { dismissed = false }
       if opener == .job { conceal() }
     }
     seen = frame.activity
@@ -244,13 +255,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // Explicit menu and preview requests also need to work while this app is inactive.
     opener = .user
     dismissed = false
+    closedAt = -.infinity
     rehome()
     panel.orderFrontRegardless()
     if locked { hover?.start() }
   }
   /// The user closes the panel. It stays closed for the rest of the current batch.
   @objc func hide() {
-    dismissed = hadWork
+    if hadWork { dismissed = true }
+    closedAt = Date().timeIntervalSince1970
+    opensAfter = closedAt
     conceal()
   }
   private func conceal() {
@@ -265,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func quit() { NSApp.terminate(nil) }
   @objc func toggleAutoOpen() {
     defaults.set(!autoOpen, forKey: Self.autoOpenKey)
+    opensAfter = Date().timeIntervalSince1970
     rebuildMenu()
   }
   @objc func toggleThumbnails() {
@@ -405,7 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func settingsChanged() {
     revision += 1
     forceNext = true
-    baseline = true
+    filterChanged = true
+    opensAfter = Date().timeIntervalSince1970
     rebuildMenu()
     refresh()
   }
@@ -427,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func woke() {
     rehome()
     forceNext = true
-    baseline = true
+    opensAfter = Date().timeIntervalSince1970
     refresh()
   }
   private func canDrag(_ frame: NSRect) -> Bool {

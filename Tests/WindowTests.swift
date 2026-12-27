@@ -29,9 +29,10 @@ extension AdapterTests {
     }
     var domains = [String]()
     defer { domains.forEach { UserDefaults().removePersistentDomain(forName: $0) } }
-    func launch(_ settings: [String: Any] = [:]) throws -> AppDelegate {
+    func launch(_ settings: [String: Any] = [:], running: [String] = []) throws -> AppDelegate {
       jobs = [:]
       try publish()
+      for name in running { try start(name) }
       let domain = "activity-window-" + UUID().uuidString
       domains.append(domain)
       let prefs = UserDefaults(suiteName: domain)!
@@ -54,6 +55,12 @@ extension AdapterTests {
       app.refresh()
       settle(app)
     }
+    /// Leaves a poll that has read the feed but not yet reached the main thread.
+    func inFlight(_ app: AppDelegate) {
+      settle(app)
+      app.refresh()
+      app.worker.sync {}
+    }
     let auto = ["openForNewJobs": true]
 
     // Launch and the default.
@@ -64,8 +71,7 @@ extension AdapterTests {
     expect(app.board.cards.count == 1 && !app.panel.isVisible,
       "A new job stays in the menu bar by default, even with the old paused=0")
     app.hide()
-    app = try launch(auto)
-    try start("a")
+    app = try launch(auto, running: ["a"])
     tick(app)
     expect(app.board.cards.count == 1 && !app.panel.isVisible,
       "Launching during a running job opens nothing, even with automatic opening on")
@@ -167,6 +173,102 @@ extension AdapterTests {
     expect(app.board.cards.count == 1 && !app.panel.isVisible,
       "A job first seen on wake does not open the panel")
     app.hide()
+
+    // The job is already there, but its first card has not arrived when the user acts.
+    for poll in ["between polls", "with a poll in flight"] {
+      for way in ["panel", "preview"] {
+        app = try launch(auto)
+        tick(app)
+        if way == "panel" { app.show() } else { app.preview() }
+        try start("a")
+        if poll != "between polls" { inFlight(app) }
+        app.hide()
+        tick(app)
+        expect(app.board.cards.count == 1 && !app.panel.isVisible,
+          "Closing the \(way) \(poll) keeps out a job that had already started")
+        try start("b")
+        tick(app)
+        expect(app.board.cards.count == 2 && !app.panel.isVisible,
+          "It also keeps out later jobs of that batch (\(way), \(poll))")
+        try finishAll()
+        tick(app)
+        try start("c")
+        tick(app)
+        expect(app.panel.isVisible, "The batch after that may open the panel (\(way), \(poll))")
+        app.hide()
+      }
+      app = try launch(auto)
+      tick(app)
+      try start("a")
+      if poll != "between polls" { inFlight(app) }
+      app.woke()
+      tick(app)
+      expect(app.board.cards.count == 1 && !app.panel.isVisible,
+        "Waking \(poll) does not open the panel for a job that had already started")
+      app = try launch()
+      tick(app)
+      try start("a")
+      if poll != "between polls" { inFlight(app) }
+      app.toggleAutoOpen()
+      tick(app)
+      expect(app.board.cards.count == 1 && !app.panel.isVisible,
+        "Turning the switch on \(poll) does not open the panel for a running job")
+      try start("b")
+      tick(app)
+      expect(app.panel.isVisible, "A job that starts after turning it on does (\(poll))")
+      app.hide()
+    }
+
+    // Filters hide a running batch without ending it.
+    app = try launch(auto)
+    tick(app)
+    try start("a")
+    tick(app)
+    app.hide()
+    app.toggleProvider(.live)
+    tick(app)
+    tick(app)
+    expect(app.board.cards.isEmpty, "The source is off")
+    app.toggleProvider(.live)
+    tick(app)
+    try start("b")
+    tick(app)
+    expect(app.board.cards.count == 2 && !app.panel.isVisible,
+      "Switching a source off and on does not forget that the user closed the panel")
+    try finishAll()
+    tick(app)
+    try start("c")
+    tick(app)
+    expect(app.panel.isVisible, "Once that batch ends, the next one may open the panel")
+    app.hide()
+
+    app = try launch(["openForNewJobs": true, "showChat": true])
+    let project = paths.claude.appendingPathComponent("sample")
+    try files.createDirectory(at: project, withIntermediateDirectories: true)
+    let sid = UUID().uuidString
+    let log = project.appendingPathComponent(sid + ".jsonl")
+    var lines = Data()
+    func say(_ type: String, _ message: Object) throws {
+      lines += try JSONSerialization.data(withJSONObject: [
+        "sessionId": sid, "type": type, "message": message,
+        "timestamp": Date().timeIntervalSince1970,
+      ]) + Data([10])
+      try lines.write(to: log)
+    }
+    try say("system", [:])
+    tick(app)
+    try say("user", ["content": "Check the project"])
+    tick(app)
+    expect(app.panel.isVisible, "A new chat opens the panel when chats are shown")
+    app.hide()
+    app.quiet()
+    tick(app)
+    expect(app.board.cards.isEmpty, "The chat is filtered out until it uses a tool")
+    try say("assistant", ["id": "m", "content": [["type": "tool_use", "id": "u", "name": "Read"]]])
+    tick(app)
+    expect(app.board.cards.count == 1 && !app.panel.isVisible,
+      "Its first tool call does not reopen the panel the user closed")
+    try files.removeItem(at: log)
 
     // Preview.
     app = try launch()
