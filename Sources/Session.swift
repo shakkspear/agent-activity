@@ -56,7 +56,22 @@ final class JobLiveState {
     total ?? (usage.isEmpty ? nil : usage.values.reduce(0) { a, b in min(Int.max / 1024, a + b) })
   }
   var descendants: [ChildLink] { children.flatMap { [$0] + $0.job.descendants } }
-  var isUltra: Bool { ["high", "xhigh", "max", "ultra"].contains(effort.lowercased()) }
+  /// Antigravity records the level only as a suffix of the model ID. Max and Ultra are left out
+  /// because they can be part of a model's own name.
+  private var modelParts: (name: String, effort: String) {
+    guard provider == .gemini, effort.isEmpty, let dash = model.lastIndex(of: "-") else {
+      return (model, effort)
+    }
+    let level = String(model[model.index(after: dash)...])
+    guard ["low", "medium", "high", "xhigh"].contains(level.lowercased()) else {
+      return (model, effort)
+    }
+    return (String(model[..<dash]), level)
+  }
+  var modelName: String { modelDisplayName(modelParts.name) }
+  /// The level the log reports, or an empty string when it reports none.
+  var effortName: String { effortDisplayName(modelParts.effort) }
+  var hasWave: Bool { ["xhigh", "max", "ultra"].contains(effortName.lowercased()) }
   init(_ key: String, _ provider: Provider, _ time: Double) {
     jobID = key
     self.provider = provider

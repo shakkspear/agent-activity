@@ -11,7 +11,6 @@
 "model.unknown" = "模型待确认";
 "token.count" = "%@ Token";
 "preview.alt" = "网页缩略图";
-"tier.ultra" = "高推理";
 "file.read" = "读文件";
 "file.write" = "写文件";
 "file.edit" = "修改文件";

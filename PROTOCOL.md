@@ -45,7 +45,7 @@ The root object requires integer `version: 1` and a `jobs` object keyed by stabl
 | `last_event_at` | epoch seconds or ISO 8601 | Update on each genuine activity event. Defaults to start time. Drives stall detection. |
 | `ended_at` | epoch seconds | Set on terminal states. Defaults to the last event time. |
 | `title`, `source`, `model`, `tier`, `account` | optional strings | Display labels. Omit unknown values. Use a short public alias if sharing an account label. |
-| `effort` | optional string | High, xhigh, max and ultra (case insensitive) turn on the particle wave. |
+| `effort` | optional string | Reasoning level, shown on the card: low, medium, high, xhigh, max or ultra (case insensitive). Other values appear as written. Xhigh, max and ultra turn on the particle wave. |
 | `tokens` | optional nonnegative integer | Cumulative usage for this job **excluding** children. Omit if unknown; zero is a known value. |
 | `parent_id` | optional string | Another job ID in the same index. Keep the tree acyclic and parent entries available while children run. |
 | `thumbnail` | optional relative path | Local PNG, JPEG or WebP under the live directory, smaller than 40 MB. External targets and escaping symlinks are rejected. |

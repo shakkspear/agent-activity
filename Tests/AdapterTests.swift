@@ -27,7 +27,7 @@ enum AdapterTests {
       codex.jobID == "codex:sample-rollout" && codex.briefTitle == "Check the tide table",
       "Codex identity and title")
     expect(
-      codex.reportedTokens == 54 && codex.isUltra && !codex.flow.rows.isEmpty,
+      codex.reportedTokens == 54 && codex.effortName == "High" && !codex.flow.rows.isEmpty,
       "Codex cumulative tokens, reasoning and action")
     CodexAdapter.read(
       ["type": "token_usage_record", "payload": ["thread_token_usage": ["total_tokens": 70]]],
@@ -303,6 +303,7 @@ enum AdapterTests {
     try runBoard(temp)
     try runDebugUI(temp)
     try runWindow(temp)
+    runEffort()
     try runDebugData(temp)
     try runIntegration(temp)
     try runDisplay(temp)

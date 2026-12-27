@@ -23,8 +23,8 @@ struct ChildRow: Identifiable, Equatable {
   }
 }
 struct Card: Identifiable, Equatable {
-  let id, source, tier, model, account, title, action, elapsed, tokens: String
-  let isUltra, running: Bool
+  let id, source, effort, tier, model, account, title, action, elapsed, tokens: String
+  let hasWave, running: Bool
   let picture: String
   let stamp: Double
 
@@ -34,15 +34,17 @@ struct Card: Identifiable, Equatable {
   init(_ j: JobLiveState, _ now: Double, _ options: DisplayOptions = .init()) {
     id = j.jobID
     source = j.source
-    tier = j.tier.uppercased()
-    model = modelDisplayName(j.model)
+    effort = j.effortName
+    // A protocol writer's own label. Skip it when it only repeats the level.
+    tier = j.tier.lowercased() == effort.lowercased() ? "" : j.tier.uppercased()
+    model = j.modelName
     account = j.account
     title = j.briefTitle.isEmpty ? tr("task.untitled") : j.briefTitle
     let activeChild = j.descendants.map(\.job).filter { $0.status == .running }.max {
       $0.stallLevel(now: now, options: options).rawValue
         < $1.stallLevel(now: now, options: options).rawValue
     }
-    isUltra = j.isUltra
+    hasWave = j.hasWave
     running = j.status == .running || activeChild != nil
     let image =
       ([j.preview] + j.descendants.map { $0.job.preview }).max { $0.modified < $1.modified }
@@ -226,17 +228,19 @@ private struct ActivityCard: View {
               : card.source == "Claude" ? Color.orange : Color(red: 0.69, green: 0.65, blue: 0.87)
           ).frame(width: 6, height: 6)
             .alignmentGuide(.firstTextBaseline) { $0.height + 2 }
-          if card.isUltra {
-            Text(tr("tier.ultra")).font(.system(size: 13, weight: .semibold)).foregroundColor(
-              violet)
-            if options.waves && !reduceAnimations {
-              UltraWave(moving: card.running).frame(
-                width: min(108, max(48, geo.size.width - 192)), height: 11
-              )
-              .alignmentGuide(.firstTextBaseline) { $0.height - 1 }
-            }
-          } else {
+          if !card.effort.isEmpty {
+            Text(card.effort)
+              .font(.system(size: 13, weight: card.hasWave ? .semibold : .regular))
+              .foregroundColor(card.hasWave ? violet : amber)
+          }
+          if !card.tier.isEmpty {
             Text(card.tier).font(.system(size: 12)).foregroundColor(amber)
+          }
+          if card.hasWave && options.waves && !reduceAnimations {
+            UltraWave(moving: card.running).frame(
+              width: min(108, max(48, geo.size.width - 192)), height: 11
+            )
+            .alignmentGuide(.firstTextBaseline) { $0.height - 1 }
           }
           Spacer(minLength: 2)
           Text(card.elapsed).font(.system(size: 12)).monospacedDigit().foregroundColor(amber)

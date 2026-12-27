@@ -5,6 +5,9 @@
 - Start with only the menu bar icon. New jobs no longer open the panel unless **Open for new jobs** is on. It is off by default and replaces **Pause automatic pop-up**; the old setting is not carried over.
 - Keep a panel you opened until you close it. A panel you closed stays closed for the rest of the current batch, including after waking, display changes and settings changes.
 - Keep the panel, lock badge and settings window out of other apps' full-screen spaces, even with Keep on top enabled. In 0.6.0 an unpinned panel could still cover full-screen video.
+- Show each job's actual reasoning level instead of labelling every level from high up as "High effort". Only xHigh, Max and Ultra get the particle wave.
+- Start a new clock when a peer message or task notice wakes a finished Claude session. End interrupted Claude turns, and ignore Claude's compaction summaries.
+- Report failed Codex turns as failed, keep Codex token totals after compaction, and fix titles and elapsed times for child agents and very large logs.
 - Stay closed after quitting: opt out of macOS relaunching the app at login and of window restoration. Open at Login is unchanged.
 
 ## 0.6.0

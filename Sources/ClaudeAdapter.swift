@@ -54,7 +54,7 @@ enum ClaudeAdapter {
       }
       s.event(t)
       s.model = msg["model"] as? String ?? s.model
-      s.effort = (e["perTurnEffort"] ?? e["effort"]) as? String ?? s.effort
+      s.effort = e["perTurnEffort"] as? String ?? e["effort"] as? String ?? s.effort
       if let id = msg["id"] as? String, let u = msg["usage"] as? Object {
         let values = [
           "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens",

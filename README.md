@@ -12,7 +12,7 @@ A macOS menu bar app that brings active Codex, Claude Code and Gemini sessions i
 
 [See the full Retina capture](docs/images/running.png) · [Same scene on a dark chart](docs/images/running-night.png)
 
-Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. A high reasoning setting animates a particle wave. The parent clock runs until the last member finishes. The summary countdown starts at that point. Local screenshot thumbnails are optional. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
+Each card shows the model, elapsed time, recent actions and reported token usage. Child agents sit inside their parent’s card. Hover the token count for a breakdown. The reasoning level appears as reported in the log: Low, Medium, High, xHigh, Max or Ultra. xHigh and above animate a particle wave. The parent clock runs until the last member finishes. The summary countdown starts at that point. Local screenshot thumbnails are optional. Scroll the actions independently, drag the header to move the panel and resize from the lower right. Arrows page through jobs when they exceed the available width.
 
 | Child agents | Three minutes idle | Eight minutes idle |
 |---|---|---|
