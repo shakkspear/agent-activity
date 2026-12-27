@@ -78,13 +78,16 @@ extension AdapterTests {
     app.togglePin()
     expect(
       panel.collectionBehavior.contains(.canJoinAllSpaces)
+        && panel.collectionBehavior.contains(.fullScreenNone)
         && !panel.collectionBehavior.contains(.fullScreenAuxiliary),
-      "Ordinary panel joins desktops without full-screen auxiliary mode")
+      "Ordinary panel joins desktops and refuses full-screen spaces")
     app.toggleLock()
     app.togglePin()
     expect(
-      panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary])
-        && panel.ignoresMouseEvents, "Pinning restores full-screen mode and preserves locking")
+      panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenNone])
+        && !panel.collectionBehavior.contains(.fullScreenAuxiliary)
+        && panel.level == .floating && panel.ignoresMouseEvents,
+      "Pinning floats on desktops only and preserves locking")
     if let screen = NSScreen.main?.visibleFrame {
       let frame = NSRect(x: screen.minX, y: screen.maxY - 75, width: 600, height: 354)
       panel.setFrame(frame, display: false)

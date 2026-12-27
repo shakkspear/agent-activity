@@ -115,7 +115,7 @@
 "task.parent" = "父会话";
 "menu.show" = "显示实况";
 "menu.hide" = "收起浮窗";
-"menu.pause" = "暂停自动弹窗";
+"menu.auto" = "有新任务时自动弹出";
 "menu.protocol" = "通用事件协议";
 "menu.quiet" = "Claude 仅显示工具活动";
 "menu.login" = "登录时启动";
@@ -145,7 +145,6 @@
 "set.system" = "跟随系统";
 "set.min" = "分钟";
 "set.sec" = "秒";
-"set.auto" = "新任务自动弹出";
 "set.lock" = "锁定浮窗";
 "set.chord" = "也可按 ⌃⌥J 锁定或解锁。";
 "set.preview" = "预览浮窗";

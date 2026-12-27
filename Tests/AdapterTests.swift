@@ -227,8 +227,8 @@ enum AdapterTests {
     expect(!panel.ignoresMouseEvents && panel.level == .floating, "Unlocked floating panel")
     delegate.togglePin()
     expect(!panel.ignoresMouseEvents && panel.level == .normal, "Unlocked normal panel")
-    delegate.pause()
-    expect(preferences.bool(forKey: "paused"), "Pause automatic opening")
+    delegate.toggleAutoOpen()
+    expect(delegate.autoOpen, "Automatic opening is opt-in")
     panel.alphaValue = 0
     delegate.show()
     expect(panel.isVisible && !panel.isKeyWindow, "Menu show preserves keyboard focus")
@@ -302,6 +302,7 @@ enum AdapterTests {
     try runCursor(temp)
     try runBoard(temp)
     try runDebugUI(temp)
+    try runWindow(temp)
     try runDebugData(temp)
     try runIntegration(temp)
     try runDisplay(temp)
