@@ -162,6 +162,21 @@ enum EngineTests {
     cursor.read()
     check(cursor.session.partial && cursor.session.briefTitle == "Child task"
       && cursor.session.status == .running, "A bounded read still recognizes child assignments")
+
+    // The current recorder can put the first assignment just beyond 256 KiB.
+    var fork = Data(history.prefix(while: { !$0.isNewline }).utf8)
+    fork.append(Data("\n{}\n{}\n{}\n{}\n".utf8))
+    fork.append(Data(repeating: 32, count: 300 * 1024))
+    fork.append(Data(("{}\n" + own).utf8))
+    fork.append(Data(repeating: 32, count: 9 * 1024 * 1024))
+    let followUp = """
+      {"type":"response_item","payload":{"type":"agent_message","recipient":"/root/kid","content":[{"type":"input_text","text":"Follow-up"}]}}
+      """
+    fork.append(Data(("{}\n" + followUp + "\n").utf8))
+    try fork.write(to: url, options: .atomic)
+    cursor.read()
+    check(cursor.session.partial && cursor.session.briefTitle == "Child task",
+      "Large fork keeps the original assignment instead of a later message")
   }
 
   static func codexPartialClock() throws {

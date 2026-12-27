@@ -195,8 +195,12 @@ final class Cursor {
     }
     // Keep startup bounded for multi-gigabyte transcripts. Preserve identity and the first prompt.
     if offset == 0, size > 8 * 1024 * 1024 {
-      if let head = try? handle.read(upToCount: 256 * 1024) {
+      let header = 256 * 1024
+      // Codex may place the first child assignment after several hundred KiB of copied history.
+      if let head = try? handle.read(upToCount: file.format == .codex ? 2 * header : header) {
         for line in head.split(separator: 10, omittingEmptySubsequences: false).dropLast() {
+          if line.endIndex >= header,
+            session.codexAgentPath.isEmpty || !session.briefTitle.isEmpty { break }
           parse(Data(line))
         }
       }
