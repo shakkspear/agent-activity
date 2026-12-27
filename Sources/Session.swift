@@ -45,6 +45,7 @@ final class JobLiveState {
   var toolSeen = false, meaningful = false, turn = 0
   var children: [ChildLink] = [], claims: [String: String] = [:]
   var hasSessionMeta = false
+  var codexAgentPath = "", codexHistoryRemaining = 0
   var cwd = "", imageRequest: URL?
   var currentAction: String { flow.rows.last?.text ?? tr("job.thinking") }
   var reportedTokens: Int? {

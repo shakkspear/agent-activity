@@ -17,6 +17,11 @@ enum CodexAdapter {
       let sub = ((p["source"] as? Object)?["subagent"] as? Object)?["thread_spawn"] as? Object
       if let parent = (p["parent_thread_id"] ?? sub?["parent_thread_id"]) as? String {
         s.parent = "codex:" + parent
+        s.codexAgentPath = p["agent_path"] as? String ?? ""
+        // The child's own header occupies ordinal zero, followed by copied parent records.
+        if let first = number(p["subagent_history_start_ordinal"]), first > 0 {
+          s.codexHistoryRemaining = first - 1
+        }
       }
       s.nickname = p["agent_nickname"] as? String ?? ""
     case "token_usage_record":
@@ -52,6 +57,12 @@ enum CodexAdapter {
       }
       s.flow.codex(e, time: t)
     case "response_item":
+      if kind == "agent_message", s.briefTitle.isEmpty, !s.codexAgentPath.isEmpty,
+        p["recipient"] as? String == s.codexAgentPath, let parts = p["content"] as? [Object]
+      {
+        let inputs = parts.filter { $0["type"] as? String == "input_text" }
+        s.briefTitle = singleLineTrim(textContent(inputs), limit: 110)
+      }
       if kind == "message", p["role"] as? String == "user", s.briefTitle.isEmpty {
         let title = textContent(p["content"])
         if !title.hasPrefix("<") && !title.hasPrefix("# AGENTS.md") {

@@ -20,6 +20,7 @@ enum EngineTests {
     codexFailure()
     try claudeInterruptions()
     claudeCompactSummary()
+    try codexFork()
     print("\(checks) checks, \(failures) failures")
     if failures != 0 { exit(1) }
   }
@@ -119,6 +120,47 @@ enum EngineTests {
     ClaudeAdapter.read(summary, into: job, at: 5)
     check(job.status == .done && job.endedAt == 4 && job.turn == 1,
       "Claude compaction cannot reopen a finished task")
+  }
+
+  static func codexFork() throws {
+    let files = FileManager.default
+    let url = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: url) }
+    let f = SourceFile(url: url, format: .codex, key: "codex:kid", parent: "")
+    let cursor = Cursor(f, 1)
+    let history = """
+      {"type":"session_meta","payload":{"id":"kid","parent_thread_id":"root","agent_path":"/root/kid","subagent_history_start_ordinal":6}}
+      {"type":"session_meta","payload":{"id":"root"}}
+      {"type":"event_msg","payload":{"type":"task_started"}}
+      {"type":"response_item","payload":{"type":"message","role":"user","content":"Parent task"}}
+      {"type":"response_item","payload":{"type":"function_call","call_id":"p","name":"Read"}}
+      {"type":"event_msg","payload":{"type":"turn_aborted"}}
+      """ + "\n"
+    let own = """
+      {"type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"kid"}}
+      {"type":"event_msg","payload":{"type":"task_started"}}
+      {"type":"response_item","payload":{"type":"agent_message","recipient":"/root/other","content":[{"type":"input_text","text":"Other task"}]}}
+      {"type":"response_item","payload":{"type":"agent_message","recipient":"/root/kid","content":[{"type":"input_text","text":"Child task"}]}}
+      """ + "\n"
+    try Data(history.utf8).write(to: url)
+    cursor.read()
+    check(!cursor.session.meaningful, "A copied turn is not a failed child before dispatch")
+    let handle = try FileHandle(forWritingTo: url)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data(own.utf8))
+    try handle.close()
+    cursor.read()
+    let child = cursor.session
+    check(child.briefTitle == "Child task" && child.turn == 1 && child.flow.rows.isEmpty,
+      "Codex child displays its own assignment and no inherited tools")
+    var big = Data(history.prefix(while: { !$0.isNewline }).utf8)
+    big.append(Data("\n{}\n{}\n{}\n{}\n".utf8))
+    big.append(Data(repeating: 32, count: 9 * 1024 * 1024))
+    big.append(Data(("{}\n" + own).utf8))
+    try big.write(to: url, options: .atomic)
+    cursor.read()
+    check(cursor.session.partial && cursor.session.briefTitle == "Child task"
+      && cursor.session.status == .running, "A bounded read still recognizes child assignments")
   }
 }
 #endif

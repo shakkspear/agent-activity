@@ -180,6 +180,10 @@ final class Cursor {
       return
     }
     func parse(_ data: Data) {
+      if session.codexHistoryRemaining > 0 {
+        session.codexHistoryRemaining -= 1
+        return
+      }
       guard let e = (try? JSONSerialization.jsonObject(with: data)) as? Object else { return }
       let t = timestamp(e["timestamp"] ?? e["created_at"], stamp)
       switch file.format {
@@ -197,6 +201,8 @@ final class Cursor {
         }
       }
       session.partial = true
+      // The gap breaks ordinal counting. Never discard the tail using a header-relative count.
+      session.codexHistoryRemaining = 0
       offset = size - 4 * 1024 * 1024
       skipping = true
     }
@@ -213,6 +219,7 @@ final class Cursor {
             carry = Data()
             skipping = true
             session.partial = true
+            if session.codexHistoryRemaining > 0 { session.codexHistoryRemaining -= 1 }
           } else {
             carry.append(chunk[start..<end])
           }
