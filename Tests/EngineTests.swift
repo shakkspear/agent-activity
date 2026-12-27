@@ -17,6 +17,7 @@ enum EngineTests {
 
   static func main() throws {
     codexUsage()
+    codexFailure()
     print("\(checks) checks, \(failures) failures")
     if failures != 0 { exit(1) }
   }
@@ -37,6 +38,20 @@ enum EngineTests {
     check(s.reportedTokens == 70, "Lower token_count cannot undo cumulative thread usage")
     count(80)
     check(s.reportedTokens == 80, "A newer higher usage snapshot still advances the counter")
+  }
+
+  static func codexFailure() {
+    let s = JobLiveState("codex:sample", .codex, 1)
+    s.begin(1)
+    CodexAdapter.read(["type": "event_msg", "payload": [
+      "type": "task_complete", "error": ["message": "Sample", "codex_error_info": "test"],
+    ]], into: s, at: 3)
+    check(Card(s, 4).failed && s.endedAt == 3, "Codex completion with an error is a failure")
+    s.begin(5)
+    CodexAdapter.read(["type": "event_msg", "payload": [
+      "type": "task_complete", "error": NSNull(),
+    ]], into: s, at: 7)
+    check(s.status == .done, "A null error on the next turn still means success")
   }
 }
 #endif

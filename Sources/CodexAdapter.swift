@@ -39,7 +39,8 @@ enum CodexAdapter {
         }
       case "task_complete", "turn_complete":
         s.event(t)
-        s.finish(.done, t)
+        let failed = p["error"] != nil && !(p["error"] is NSNull)
+        s.finish(failed ? .failed : .done, t)
       case "turn_aborted", "error":
         s.event(t)
         s.finish(.failed, t)
