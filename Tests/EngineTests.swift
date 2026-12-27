@@ -20,6 +20,7 @@ enum EngineTests {
     codexFailure()
     try claudeInterruptions()
     claudeCompactSummary()
+    claudeWake()
     try codexFork()
     try codexPartialClock()
     print("\(checks) checks, \(failures) failures")
@@ -121,6 +122,41 @@ enum EngineTests {
     ClaudeAdapter.read(summary, into: job, at: 5)
     check(job.status == .done && job.endedAt == 4 && job.turn == 1,
       "Claude compaction cannot reopen a finished task")
+  }
+
+  /// Peer messages and task notices are meta rows. They start a turn only when Claude answers.
+  static func claudeWake() {
+    let job = JobLiveState("claude:sample", .claude, 1)
+    func read(_ type: String, _ t: Double, _ message: Object, _ extra: Object = [:]) {
+      var row: Object = ["type": type, "sessionId": "sample", "message": message]
+      row.merge(extra) { $1 }
+      ClaudeAdapter.read(row, into: job, at: t)
+    }
+    let meta: Object = ["isMeta": true, "promptSource": "system"]
+    let tool: Object = ["content": [["type": "tool_use", "name": "Read", "id": "x"]]]
+    let end: Object = ["stop_reason": "end_turn"]
+    read("user", 1, ["content": "Sample task"])
+    read("assistant", 2, tool)
+    read("user", 3, ["content": "Queued notice"], meta)
+    read("assistant", 4, tool)
+    check(job.startedAt == 1 && job.turn == 1, "A notice during a running turn keeps its clock")
+    read("assistant", 10, end)
+    read("user", 100, ["content": "Reminder"], meta)
+    check(job.status == .done && job.endedAt == 10, "An unanswered notice leaves the job finished")
+    read("user", 5000, ["content": "Peer message"], meta)
+    read("assistant", 5002, end)
+    check(job.status == .done && job.startedAt == 5000 && !job.toolSeen,
+      "A text answer to a peer is a short plain turn")
+    read("user", 9000, ["content": "Peer message"], meta)
+    read("assistant", 9003, tool)
+    check(job.status == .running && job.elapsedSeconds(now: 9010) == 10
+      && job.briefTitle == "Sample task", "A peer message starts the clock of the turn it wakes")
+    read("assistant", 9020, end)
+    read("user", 12000, ["content": "Synthetic history"], ["isCompactSummary": true])
+    check(job.status == .done && job.endedAt == 9020, "Idle compaction leaves the job finished")
+    read("assistant", 15000, tool)
+    check(job.status == .running && job.startedAt == 15000,
+      "Work resumed after idle compaction starts a new clock")
   }
 
   static func codexFork() throws {

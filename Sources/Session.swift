@@ -32,6 +32,9 @@ func timestamp(_ value: Any?, _ fallback: Double) -> Double {
   return t.isFinite && t > 0 ? min(t, Date().timeIntervalSince1970 + 1) : fallback
 }
 final class JobLiveState {
+  enum Wake { case at(Double), nextEvent }
+  /// Set once a finished session may be woken. Its next answer begins a new turn.
+  var wake: Wake?
   var jobID: String
   let provider: Provider
   var source: String, tier = "", model = "", account = "", briefTitle = "", nickname = "",
@@ -77,6 +80,7 @@ final class JobLiveState {
     turn += 1
     startedAt = t
     measuredStart = nil
+    wake = nil
     updated = t
     meaningful = true
     endedAt = nil

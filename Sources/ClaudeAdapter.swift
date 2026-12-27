@@ -24,7 +24,17 @@ enum ClaudeAdapter {
       }
       let results = content.filter { $0["type"] as? String == "tool_result" }
       if results.isEmpty {
-        guard e["isMeta"] as? Bool != true, e["isCompactSummary"] as? Bool != true else { return }
+        let finished = s.status == .done || s.status == .failed
+        // Peer messages and task notices wake a finished session without a user prompt. Reminders
+        // look the same but get no answer, so only remember when the next turn may have begun.
+        if e["isMeta"] as? Bool == true {
+          if finished { s.wake = .at(t) }
+          return
+        }
+        if e["isCompactSummary"] as? Bool == true {
+          if finished, s.wake == nil { s.wake = .nextEvent }
+          return
+        }
         let title = textContent(msg["content"])
         guard !title.isEmpty else { return }
         s.begin(t, title)
@@ -38,6 +48,10 @@ enum ClaudeAdapter {
         }
       }
     case "assistant":
+      if let wake = s.wake, s.status == .done || s.status == .failed {
+        if case .at(let start) = wake { s.begin(start) } else { s.begin(t) }
+        s.toolSeen = false
+      }
       s.event(t)
       s.model = msg["model"] as? String ?? s.model
       s.effort = (e["perTurnEffort"] ?? e["effort"]) as? String ?? s.effort
