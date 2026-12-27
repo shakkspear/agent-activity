@@ -38,6 +38,7 @@ final class JobLiveState {
     parent = "", effort = ""
   var status: JobStatus = .running
   var startedAt: Double, updated: Double, endedAt: Double?, failReason: String?
+  private var measuredStart: Double?
   var flow = ActivityFlow()
   var preview = (path: "", modified: 0.0)
   var total: Int?, usage: [String: Int] = [:], partial = false
@@ -75,6 +76,7 @@ final class JobLiveState {
   func begin(_ t: Double, _ title: String = "") {
     turn += 1
     startedAt = t
+    measuredStart = nil
     updated = t
     meaningful = true
     endedAt = nil
@@ -82,7 +84,11 @@ final class JobLiveState {
     status = .running
     if briefTitle.isEmpty && !title.isEmpty { briefTitle = singleLineTrim(title, limit: 110) }
   }
-  func finish(_ result: JobStatus, _ t: Double) {
+  func finish(_ result: JobStatus, _ t: Double, durationMS: Int? = nil) {
+    // A bounded read can miss the latest turn start. Keep startedAt stable for popup identity.
+    if partial, let ms = durationMS, Double(ms) <= t * 1000 {
+      measuredStart = t - Double(ms) / 1000
+    }
     status = result
     endedAt = t
     updated = t
@@ -108,7 +114,10 @@ final class JobLiveState {
     }
     return end
   }
-  func elapsedSeconds(now: Double) -> Int { Int(max(0, (endedAt ?? now) - startedAt)) }
+  func elapsedSeconds(now: Double, includingChildren: Bool = false) -> Int {
+    let end = includingChildren ? groupEndedAt : endedAt
+    return Int(max(0, (end ?? now) - (measuredStart ?? startedAt)))
+  }
   func tool(
     _ id: String, _ name: String, _ args: Any?, _ time: Double, done: Bool = false,
     failed: Bool = false

@@ -21,6 +21,7 @@ enum EngineTests {
     try claudeInterruptions()
     claudeCompactSummary()
     try codexFork()
+    try codexPartialClock()
     print("\(checks) checks, \(failures) failures")
     if failures != 0 { exit(1) }
   }
@@ -161,6 +162,43 @@ enum EngineTests {
     cursor.read()
     check(cursor.session.partial && cursor.session.briefTitle == "Child task"
       && cursor.session.status == .running, "A bounded read still recognizes child assignments")
+  }
+
+  static func codexPartialClock() throws {
+    let files = FileManager.default
+    let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let paths = Locations(home: home, env: [:])
+    let day = paths.codex.appendingPathComponent("2026/01/01")
+    try files.createDirectory(at: day, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: home) }
+    let url = day.appendingPathComponent("rollout-large.jsonl")
+    let t = Int(Date().timeIntervalSince1970) - 30
+    func event(_ kind: String, _ when: Int, extra: String = "") -> Data {
+      Data("{\"timestamp\":\(when),\"type\":\"event_msg\",\"payload\":{\"type\":\"\(kind)\"\(extra)}}\n".utf8)
+    }
+    var bytes = event("task_started", t - 2000)
+    bytes.append(Data(repeating: 32, count: 1024 * 1024))
+    bytes.append(event("task_complete", t - 1900))
+    bytes.append(event("task_started", t - 645))
+    bytes.append(Data(repeating: 32, count: 8 * 1024 * 1024))
+    bytes.append(Data("{}\n".utf8))
+    bytes.append(event("token_count", t - 1))
+    try bytes.write(to: url)
+    let monitor = Monitor(paths)
+    func read(_ offset: Int) -> Snapshot {
+      monitor.poll(now: Double(t + offset), enabled: [.codex], toolsOnly: true)
+    }
+    let live = read(-1)
+    check(live.cards.first?.running == true, "The tail contains a complete live usage event")
+    let handle = try FileHandle(forWritingTo: url)
+    defer { try? handle.close() }
+    try handle.seekToEnd()
+    try handle.write(contentsOf: event("task_complete", t, extra: ",\"duration_ms\":645200"))
+    let done = read(1)
+    check(done.cards.first?.elapsed == formatElapsed(645) && done.activity == live.activity,
+      "Large Codex log uses the actual turn duration without announcing a new task")
+    try handle.write(contentsOf: event("task_started", t + 2))
+    check(read(4).cards.first?.elapsed == formatElapsed(2), "New turn clears the duration correction")
   }
 }
 #endif

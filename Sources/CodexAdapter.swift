@@ -45,10 +45,10 @@ enum CodexAdapter {
       case "task_complete", "turn_complete":
         s.event(t)
         let failed = p["error"] != nil && !(p["error"] is NSNull)
-        s.finish(failed ? .failed : .done, t)
+        s.finish(failed ? .failed : .done, t, durationMS: number(p["duration_ms"]))
       case "turn_aborted", "error":
         s.event(t)
-        s.finish(.failed, t)
+        s.finish(.failed, t, durationMS: number(p["duration_ms"]))
       case "token_count":
         let u = (p["info"] as? Object)?["total_token_usage"] as? Object
         // After compaction this snapshot can trail the cumulative thread record.
